@@ -173,3 +173,9 @@ Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 - [ ] Design-token drift
 - [ ] GitHub PR URLs through `gh`
 - [ ] Single binary via `bun build --compile`
+
+## Website
+
+`site/` holds the landing page (`index.html`) and a self-contained live demo
+(`demo.html`, the real UI loaded with a saved diff). Both are static files:
+open `site/index.html` in a browser or host the folder anywhere.
