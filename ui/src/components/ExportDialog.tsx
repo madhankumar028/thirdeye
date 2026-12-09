@@ -23,6 +23,8 @@ async function copyText(text: string, fallbackEl: HTMLTextAreaElement | null): P
 export function ExportDialog({ prompt, count, onClose, onClearAll }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = useState<string | null>(null);
+  // Two-step clear instead of confirm(), which sandboxed frames block.
+  const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -56,11 +58,10 @@ export function ExportDialog({ prompt, count, onClose, onClearAll }: Props) {
           <button
             type="button"
             className="btn danger"
-            onClick={() => {
-              if (confirm('Delete all comments in this review?')) onClearAll();
-            }}
+            onClick={() => (confirmClear ? onClearAll() : setConfirmClear(true))}
+            onBlur={() => setConfirmClear(false)}
           >
-            Clear all comments
+            {confirmClear ? 'Tap again to delete all' : 'Clear all comments'}
           </button>
           <span className="spacer" />
           {status && <span className="hint" role="status">{status}</span>}

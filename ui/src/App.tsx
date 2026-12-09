@@ -27,7 +27,12 @@ interface Draft {
 const VIEW_KEY = 'thirdeye:view';
 
 function initialView(): ViewMode {
-  const saved = localStorage.getItem(VIEW_KEY);
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(VIEW_KEY);
+  } catch {
+    /* storage blocked (sandboxed frame, private mode): use the default */
+  }
   if (saved === 'unified' || saved === 'split') return saved;
   return window.matchMedia('(min-width: 1100px)').matches ? 'split' : 'unified';
 }
@@ -81,7 +86,11 @@ export function App() {
   }, [load]);
 
   useEffect(() => {
-    localStorage.setItem(VIEW_KEY, view);
+    try {
+      localStorage.setItem(VIEW_KEY, view);
+    } catch {
+      /* storage blocked: the choice lasts for this visit only */
+    }
   }, [view]);
 
   const commentsByAnchor = useMemo(() => {
