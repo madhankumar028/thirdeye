@@ -470,6 +470,157 @@ tr.thread-row td {
   font-size: 14px;
 }
 
+/* ---------- React insights ---------- */
+
+.fe-summary {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 16px;
+  background: var(--bg);
+}
+.fe-summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.fe-counts {
+  color: var(--muted);
+  font-size: 13px;
+}
+.fe-summary ul,
+.fe-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 10px;
+}
+.fe-panel {
+  margin: 0;
+  padding: 8px 0 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.fe-panel h4 {
+  margin: 0;
+  padding: 0 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.fe-error {
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.fe-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 0;
+}
+.fe-status {
+  flex: none;
+  min-width: 64px;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  text-align: center;
+  color: var(--accent);
+}
+.fe-status.added {
+  color: var(--add-fg);
+}
+.fe-status.removed {
+  color: var(--del-fg);
+}
+.fe-jump {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.fe-jump:hover {
+  background: var(--bg-hover);
+}
+.fe-name {
+  font: 600 13px var(--mono);
+}
+.fe-path,
+.fe-line {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  font: 12px var(--mono);
+}
+.chip.add {
+  background: var(--add-bg);
+  border-color: transparent;
+  color: var(--add-fg);
+}
+.chip.del {
+  background: var(--del-bg);
+  border-color: transparent;
+  color: var(--del-fg);
+  text-decoration: line-through;
+}
+.chips.muted .chip {
+  color: var(--muted);
+}
+.react-count {
+  color: var(--accent);
+}
+
+@keyframes flash {
+  from {
+    filter: brightness(0.9);
+  }
+  to {
+    filter: none;
+  }
+}
+@keyframes flash-edge {
+  from {
+    box-shadow: inset 4px 0 0 var(--accent);
+  }
+  to {
+    box-shadow: inset 4px 0 0 transparent;
+  }
+}
+tr.flash td {
+  animation: flash 1.6s ease-out;
+}
+tr.flash td:first-child {
+  animation: flash 1.6s ease-out, flash-edge 1.6s ease-out;
+}
+
 /* ---------- Comments ---------- */
 
 .thread {

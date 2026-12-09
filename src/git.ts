@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
-import { basename } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { parseUnifiedDiff } from './diff-parser.js';
-import type { DiffResponse } from './types.js';
+import { analyzeFrontend, isFrontendFile } from './frontend.js';
+import type { DiffResponse, FileDiff } from './types.js';
 
 const run = promisify(execFile);
 const MAX_BUFFER = 256 * 1024 * 1024;
@@ -95,6 +97,24 @@ async function addedFilesDiff(root: string, includeIndex: boolean): Promise<stri
   return out;
 }
 
+/** Add React component, prop and class insights to changed JS/JSX/TSX files. */
+async function addFrontendInsights(root: string, baseCommit: string | null, files: FileDiff[]) {
+  await Promise.all(
+    files.map(async (f) => {
+      if (f.binary || !isFrontendFile(f.path)) return;
+      const oldCode =
+        f.oldPath && baseCommit && f.status !== 'added'
+          ? await git(root, ['cat-file', 'blob', `${baseCommit}:${f.oldPath}`]).catch(() => null)
+          : null;
+      const newCode = f.newPath
+        ? await readFile(join(root, f.newPath), 'utf8').catch(() => null)
+        : null;
+      const insights = analyzeFrontend(f.path, oldCode, newCode);
+      if (insights) f.frontend = insights;
+    }),
+  );
+}
+
 export async function getDiff(cwd: string, base: string | undefined): Promise<DiffResponse> {
   const root = await repoRoot(cwd);
   const baseCommit = await resolveBase(root, base);
@@ -103,6 +123,7 @@ export async function getDiff(cwd: string, base: string | undefined): Promise<Di
   const added = await addedFilesDiff(root, baseCommit === null);
   const files = parseUnifiedDiff(tracked + added);
   files.sort((a, b) => a.path.localeCompare(b.path));
+  await addFrontendInsights(root, baseCommit, files);
   return {
     repoName: basename(root),
     repoRoot: root,

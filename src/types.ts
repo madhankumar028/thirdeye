@@ -26,6 +26,38 @@ export interface Hunk {
 
 export type FileStatus = 'added' | 'deleted' | 'modified' | 'renamed';
 
+export interface ComponentChange {
+  name: string;
+  status: 'added' | 'removed' | 'modified';
+  /** Start line: in the new file, or in the old file for removed components. */
+  line: number;
+  /** Props after the change (before, for removed components). "?" marks optional. */
+  props: string[];
+  propsAdded: string[];
+  propsRemoved: string[];
+}
+
+export interface ClassChange {
+  /** Enclosing component, or null at module level. */
+  component: string | null;
+  /** JSX tag, e.g. "button" or "Card.Header". */
+  element: string;
+  kind: 'changed' | 'added' | 'removed';
+  /** Element start line: in the new file, or in the old file for removed elements. */
+  line: number;
+  side: 'old' | 'new';
+  added: string[];
+  removed: string[];
+}
+
+/** React-aware view of a changed .jsx/.tsx/.js file. */
+export interface FrontendInsights {
+  components: ComponentChange[];
+  classChanges: ClassChange[];
+  /** Set when either version could not be parsed; the line diff still works. */
+  error?: string;
+}
+
 export interface FileDiff {
   /** Display path: the new path, or the old path for deletions. */
   path: string;
@@ -36,6 +68,7 @@ export interface FileDiff {
   additions: number;
   deletions: number;
   hunks: Hunk[];
+  frontend?: FrontendInsights;
 }
 
 export interface DiffResponse {

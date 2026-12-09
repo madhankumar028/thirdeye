@@ -26,16 +26,16 @@ Possible later: "send comments to agent" export, which turns inline comments int
 - UI: React + Vite. Avoid Monaco (too heavy; the goal is low memory). Use a lightweight diff rendering approach.
 - Parsing components and props: `ts-morph` or Babel.
 - Scope for v1: local repos only. GitHub PR URLs come later.
-- Name: **Thirdeye** (tagline idea: "see what the AI missed"). Fallback names considered: Second Look, Diffdesk, Reviewdesk, Sightline, Vigil, Netra.
+- Name: **thirdeye**, final. Always call it thirdeye; do not suggest other names. Tagline idea: "see what the AI missed". The npm package is `@madhankumar028/thirdeye` and the command is `thirdeye`.
 
 ## Current state (updated 2026-12-09)
 
 - npm: `thirdeye` returns 404, but `third-eye` exists and npm blocks names that differ only by punctuation. Package name is **`@madhankumar028/thirdeye`**; the bin is still `thirdeye`. Domain availability not checked.
 - Repo: `madhankumar028/thirdeye`, default branch `main`.
-- Weekend 1 is built and tested (see README). The "send comments to agent" export was pulled forward from Later into Weekend 1. The UI is already responsive at phone width (drawer file list, compact toolbar); Weekend 3 adds swipe, a bottom action bar and Tailscale testing.
-- Code map: `src/cli.ts` (bin), `src/git.ts` (runs git), `src/diff-parser.ts` (unified diff → files/hunks), `src/server.ts` (node:http, `/api/diff` + static UI), `src/types.ts` (shared with UI), `ui/` (React + Vite, builds to `dist/ui`).
-- Runtime dependencies: none (React is bundled at build time). Keep it that way unless there is a reason; ask first.
-- Checks: `npm run typecheck`, `npm test` (parser unit tests), and test against a small sample git repo in the browser at desktop and phone width before calling UI work done.
+- Weekends 1 and 2 are built and tested (see README). The "send comments to agent" export was pulled forward from Later into Weekend 1. The UI is already responsive at phone width (drawer file list, compact toolbar); Weekend 3 adds swipe, a bottom action bar and Tailscale testing.
+- Code map: `src/cli.ts` (bin), `src/git.ts` (runs git), `src/diff-parser.ts` (unified diff → files/hunks), `src/frontend.ts` (React components, props and class diffs via `@babel/parser`), `src/server.ts` (node:http, `/api/diff` + static UI), `src/types.ts` (shared with UI), `ui/` (React + Vite, builds to `dist/ui`).
+- Runtime dependencies: only `@babel/parser` (React is bundled at build time). Keep it that way unless there is a reason; ask first.
+- Checks: `npm run typecheck`, `npm test` (diff parser and React analysis unit tests), and test against a small sample git repo in the browser at desktop and phone width before calling UI work done.
 
 ## Roadmap
 

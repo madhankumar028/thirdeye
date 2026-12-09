@@ -25,6 +25,7 @@ export function FileList({ files, activePath, commentCounts, onSelect }: Props) 
       {files.map((f) => {
         const [dir, name] = splitPath(f.path);
         const count = commentCounts.get(f.path) ?? 0;
+        const reactCount = f.frontend?.components.length ?? 0;
         return (
           <li key={f.path}>
             <button
@@ -41,6 +42,11 @@ export function FileList({ files, activePath, commentCounts, onSelect }: Props) 
                 {dir && <span className="dir">{dir}</span>}
               </span>
               <span className="file-item-meta">
+                {reactCount > 0 && (
+                  <span className="react-count" title={`${reactCount} React component change(s)`}>
+                    ⚛ {reactCount}
+                  </span>
+                )}
                 {count > 0 && <span className="comment-count">💬 {count}</span>}
                 <span className="adds">+{f.additions}</span>
                 <span className="dels">−{f.deletions}</span>

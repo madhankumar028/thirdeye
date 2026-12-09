@@ -37,6 +37,13 @@ anyone who can reach that port can read the diff.
 - **Comment**: click or tap a line number. Press ⌘/Ctrl+Enter to save and Esc
   to cancel. Comments are kept in the browser's localStorage, per repository
   and base, so a refresh doesn't lose them.
+- **React changes**: for changed `.jsx`, `.tsx` and `.js` files, a summary at
+  the top lists each React component that was added, removed or changed, with
+  the props added and removed. Each file also gets a panel listing the
+  elements whose classes changed (for example `+rounded-lg −rounded-md`).
+  Class lists are read from string literals, template literals and helpers
+  such as `cn()`/`clsx()`, including object keys like `{ 'opacity-50': disabled }`.
+  Click any entry to jump to that line.
 - **Refresh**: re-runs `git diff` after your agent changes things.
 - **Export prompt**: gathers every comment, grouped by file and in line order,
   with the code each comment refers to, into a prompt you can copy.
@@ -50,12 +57,17 @@ anyone who can reach that port can read the diff.
 - `src/diff-parser.ts`: turns unified diff text into files, hunks and lines
   with old/new line numbers. It handles renames, binary files, quoted paths
   and "no newline at end of file".
+- `src/frontend.ts`: parses the old and new version of each changed JS/JSX/TSX
+  file with `@babel/parser`, finds React components (function, arrow, `memo`,
+  `forwardRef` and class components) and their props (from destructuring and
+  local `interface`/`type` declarations), then matches JSX elements between
+  the versions to diff their classes.
 - `src/server.ts`: a plain `node:http` server. `GET /api/diff` returns JSON
   (shape in `src/types.ts`), and every other path serves the built UI.
 - `ui/`: the React UI, built with Vite into `dist/ui`.
 
-The installed package has no runtime dependencies. React is bundled into the
-UI at build time.
+The only runtime dependency is `@babel/parser`. React is bundled into the UI
+at build time.
 
 ## Development
 
@@ -64,7 +76,7 @@ npm install
 npm run build           # server (tsc) and UI (vite) into dist/
 node dist/cli.js --base main /path/to/some/repo
 
-npm test                # parser unit tests (node:test)
+npm test                # unit tests for the diff parser and React analysis (node:test)
 npm run typecheck
 
 # Live UI development: run the API on :4317 and Vite with hot reload, proxying /api
@@ -72,7 +84,7 @@ npm run dev:server -- /path/to/repo   # terminal 1
 npm run dev:ui                        # terminal 2
 ```
 
-Requires Node 18.17+ and git.
+Requires Node 20.19+ (or 22.12+) and git.
 
 ## Roadmap
 
@@ -88,11 +100,11 @@ Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 - [x] Export all comments as a prompt for a coding agent (pulled forward from Later)
 - [x] Works at phone width (drawer file list, compact toolbar)
 
-### Weekend 2: frontend angle
+### Weekend 2: frontend angle ✅
 
-- [ ] Detect changed React components
-- [ ] Show added and removed props
-- [ ] Tailwind class diffs (added and removed classes per element)
+- [x] Detect changed React components
+- [x] Show added and removed props
+- [x] Tailwind class diffs (added and removed classes per element)
 
 ### Weekend 3: mobile
 

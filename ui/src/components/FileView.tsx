@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import type { DiffLine, FileDiff, Hunk } from '../../../src/types';
 import { anchorKey, anchorOf, type ReviewComment, type Side } from '../comments';
 import { CommentThread, Composer } from './CommentThread';
+import { FileFrontendPanel, type JumpTo } from './FrontendPanel';
 
 export type ViewMode = 'unified' | 'split';
 
@@ -21,6 +22,7 @@ interface Props extends CommentHandlers {
   collapsed: boolean;
   onToggle: () => void;
   commentCount: number;
+  onJump: JumpTo;
 }
 
 const STATUS_LABEL: Record<FileDiff['status'], string> = {
@@ -64,6 +66,16 @@ function toSplitRows(hunk: Hunk): SplitRow[] {
   }
   flush();
   return rows;
+}
+
+/** Space-separated "side:line" tokens, so a jump can find the row for a line. */
+function anchorsAttr(...lines: (DiffLine | undefined)[]): string {
+  const out = new Set<string>();
+  for (const l of lines) {
+    if (l?.oldNo !== undefined) out.add(`old:${l.oldNo}`);
+    if (l?.newNo !== undefined) out.add(`new:${l.newNo}`);
+  }
+  return [...out].join(' ');
 }
 
 const SIGN: Record<DiffLine['type'], string> = { add: '+', del: '-', context: ' ' };
@@ -144,7 +156,7 @@ export function FileView(props: Props) {
   const renderUnified = (hunk: Hunk) =>
     hunk.lines.map((line, i) => (
       <Fragment key={i}>
-        <tr className={`line ${line.type}`}>
+        <tr className={`line ${line.type}`} data-anchors={anchorsAttr(line)}>
           {lineButton(line, line.oldNo, 'old')}
           {lineButton(line, line.newNo, 'new')}
           <td className="code">
@@ -162,7 +174,7 @@ export function FileView(props: Props) {
       const rightType = right ? (right.type === 'context' ? 'context' : 'add') : 'empty';
       return (
         <Fragment key={i}>
-          <tr className="line split">
+          <tr className="line split" data-anchors={anchorsAttr(left, right)}>
             {left ? lineButton(left, left.oldNo, 'old') : <td className="num empty" />}
             <td className={`code side-left ${leftType}`}>{left && <Code line={left} />}</td>
             {right ? lineButton(right, right.newNo, 'new') : <td className="num empty" />}
@@ -245,6 +257,9 @@ export function FileView(props: Props) {
           <span className="dels">−{file.deletions}</span>
         </span>
       </header>
+      {!collapsed && file.frontend && (
+        <FileFrontendPanel path={file.path} insights={file.frontend} onJump={props.onJump} />
+      )}
       {!collapsed && body}
     </section>
   );

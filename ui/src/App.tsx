@@ -12,6 +12,7 @@ import {
 import { ExportDialog } from './components/ExportDialog';
 import { FileList } from './components/FileList';
 import { FileView, fileDomId, type ViewMode } from './components/FileView';
+import { FrontendSummary } from './components/FrontendPanel';
 
 interface Draft {
   path: string;
@@ -116,6 +117,22 @@ export function App() {
     });
     requestAnimationFrame(() =>
       document.getElementById(fileDomId(path))?.scrollIntoView({ block: 'start' }),
+    );
+  };
+
+  /** Scroll to a line of a file and flash it; falls back to the file header. */
+  const jumpTo = (path: string, side: Side, line: number) => {
+    selectFile(path);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const section = document.getElementById(fileDomId(path));
+        const row = section?.querySelector<HTMLElement>(`tr[data-anchors~="${side}:${line}"]`);
+        if (!row) return;
+        row.scrollIntoView({ block: 'center' });
+        row.classList.remove('flash');
+        void row.offsetWidth; // restart the animation
+        row.classList.add('flash');
+      }),
     );
   };
 
@@ -246,6 +263,7 @@ export function App() {
             </p>
           </div>
         )}
+        {diff && <FrontendSummary files={diff.files} onJump={jumpTo} />}
         {diff && diff.files.length > 0 && !comments.length && (
           <p className="tip">Tip: tap a line number to leave a comment on that line.</p>
         )}
@@ -257,6 +275,7 @@ export function App() {
             collapsed={collapsed.has(f.path)}
             onToggle={() => toggleCollapsed(f.path)}
             commentCount={commentCounts.get(f.path) ?? 0}
+            onJump={jumpTo}
             {...handlers}
           />
         ))}

@@ -1,0 +1,478 @@
+import { parse, type ParserPlugin } from '@babel/parser';
+import type { ClassChange, ComponentChange, FrontendInsights } from './types.js';
+
+// Babel's AST is walked generically; a loose node type keeps this independent
+// of property renames between Babel versions (typeParameters → typeArguments).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = { type: string; [key: string]: any };
+
+const FRONTEND_EXT = /\.(jsx|tsx|js|mjs|cjs)$/i;
+const MAX_SOURCE = 1024 * 1024;
+
+export function isFrontendFile(path: string): boolean {
+  return FRONTEND_EXT.test(path);
+}
+
+function parseSource(code: string, path: string): N {
+  const plugins: ParserPlugin[] = ['jsx', 'decorators-legacy'];
+  if (/\.tsx$/i.test(path)) plugins.push('typescript');
+  return parse(code, {
+    sourceType: 'unambiguous',
+    plugins,
+    errorRecovery: true,
+  }).program as unknown as N;
+}
+
+function isNode(v: unknown): v is N {
+  return typeof v === 'object' && v !== null && typeof (v as N).type === 'string';
+}
+
+function children(node: N): N[] {
+  const out: N[] = [];
+  for (const key of Object.keys(node)) {
+    if (
+      key === 'loc' ||
+      key === 'start' ||
+      key === 'end' ||
+      key === 'extra' ||
+      key === 'leadingComments' ||
+      key === 'trailingComments' ||
+      key === 'innerComments'
+    ) {
+      continue;
+    }
+    const v = node[key];
+    if (Array.isArray(v)) {
+      for (const item of v) if (isNode(item)) out.push(item);
+    } else if (isNode(v)) {
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+function containsJsx(node: N): boolean {
+  if (node.type === 'JSXElement' || node.type === 'JSXFragment') return true;
+  return children(node).some(containsJsx);
+}
+
+const typeArgs = (n: N | null | undefined): N[] =>
+  (n?.typeArguments ?? n?.typeParameters ?? n?.superTypeArguments ?? n?.superTypeParameters)
+    ?.params ?? [];
+
+// ---------- Props ----------
+
+/** Local `interface X {}` and `type X = {...}` declarations, by name. */
+function collectTypeDecls(program: N): Map<string, N> {
+  const decls = new Map<string, N>();
+  const visit = (n: N) => {
+    if (n.type === 'TSInterfaceDeclaration' || n.type === 'TSTypeAliasDeclaration') {
+      decls.set(n.id.name, n);
+      return;
+    }
+    if (n.type === 'ExportNamedDeclaration' && n.declaration) visit(n.declaration);
+  };
+  for (const stmt of program.body as N[]) visit(stmt);
+  return decls;
+}
+
+function keyName(key: N, computed: boolean): string | null {
+  if (computed) return null;
+  if (key.type === 'Identifier') return key.name;
+  if (key.type === 'StringLiteral') return key.value;
+  return null;
+}
+
+/** Prop names declared by a type, following local interfaces, aliases and `&`. */
+function propsFromType(type: N | undefined, decls: Map<string, N>, seen = new Set<string>()): string[] | null {
+  if (!type) return null;
+  if (type.type === 'TSTypeAnnotation') return propsFromType(type.typeAnnotation, decls, seen);
+  if (type.type === 'TSTypeLiteral' || type.type === 'TSInterfaceBody') {
+    const members: N[] = type.members ?? type.body ?? [];
+    const out: string[] = [];
+    for (const m of members) {
+      if (m.type !== 'TSPropertySignature' && m.type !== 'TSMethodSignature') continue;
+      const name = keyName(m.key, m.computed);
+      if (name) out.push(m.optional ? `${name}?` : name);
+    }
+    return out;
+  }
+  if (type.type === 'TSIntersectionType') {
+    const parts = (type.types as N[]).map((t) => propsFromType(t, decls, seen)).filter((p) => p !== null);
+    return parts.length ? parts.flat() : null;
+  }
+  if (type.type === 'TSTypeReference' && type.typeName?.type === 'Identifier') {
+    const name: string = type.typeName.name;
+    if (seen.has(name)) return null;
+    seen.add(name);
+    const decl = decls.get(name);
+    if (!decl) return null;
+    if (decl.type === 'TSTypeAliasDeclaration') return propsFromType(decl.typeAnnotation, decls, seen);
+    const own = propsFromType(decl.body, decls, seen) ?? [];
+    const inherited = ((decl.extends ?? []) as N[]).flatMap((h) => {
+      const ref: N = { type: 'TSTypeReference', typeName: h.expression };
+      return propsFromType(ref, decls, seen) ?? [];
+    });
+    return [...inherited, ...own];
+  }
+  return null;
+}
+
+function propsFromPattern(param: N | undefined): string[] {
+  if (!param) return [];
+  if (param.type === 'AssignmentPattern') return propsFromPattern(param.left);
+  if (param.type !== 'ObjectPattern') return [];
+  const out: string[] = [];
+  for (const p of param.properties as N[]) {
+    if (p.type === 'RestElement' && p.argument.type === 'Identifier') out.push(`...${p.argument.name}`);
+    else if (p.type === 'ObjectProperty') {
+      const name = keyName(p.key, p.computed);
+      if (name) out.push(name);
+    }
+  }
+  return out;
+}
+
+/** Merge names from the props type and the destructuring, the type's `?` winning. */
+function mergeProps(fromType: string[] | null, fromPattern: string[]): string[] {
+  const byBase = new Map<string, string>();
+  for (const p of fromType ?? []) byBase.set(p.replace(/\?$/, ''), p);
+  for (const p of fromPattern) if (!byBase.has(p)) byBase.set(p, p);
+  return [...byBase.values()];
+}
+
+// ---------- Components ----------
+
+interface Component {
+  name: string;
+  line: number;
+  props: string[];
+  /** Source text, compared to tell whether the component changed. */
+  text: string;
+  node: N;
+}
+
+const WRAPPERS = new Set(['memo', 'forwardRef', 'observer']);
+
+function calleeName(callee: N): string | null {
+  if (callee.type === 'Identifier') return callee.name;
+  if (callee.type === 'MemberExpression' && !callee.computed) return callee.property.name;
+  return null;
+}
+
+/** Unwrap memo(...)/forwardRef<R, P>(...) to the inner function and its props type. */
+function unwrapFunction(init: N | undefined): { fn: N; propsType?: N } | null {
+  if (!init) return null;
+  if (init.type === 'ArrowFunctionExpression' || init.type === 'FunctionExpression') return { fn: init };
+  if (init.type === 'CallExpression' && WRAPPERS.has(calleeName(init.callee) ?? '')) {
+    const inner = unwrapFunction(init.arguments[0]);
+    if (!inner) return null;
+    const args = typeArgs(init);
+    const propsType = calleeName(init.callee) === 'forwardRef' ? args[1] : args[0];
+    return { fn: inner.fn, propsType: inner.propsType ?? propsType };
+  }
+  return null;
+}
+
+const isComponentName = (name: string | undefined): name is string => !!name && /^[A-Z]/.test(name);
+
+function extractComponents(program: N, code: string): Component[] {
+  const decls = collectTypeDecls(program);
+  const out: Component[] = [];
+
+  const fromFunction = (name: string, node: N, fn: N, extraType?: N) => {
+    if (!containsJsx(fn.body)) return;
+    const param: N | undefined = fn.params[0];
+    const fromType = propsFromType(extraType ?? param?.typeAnnotation, decls);
+    out.push({
+      name,
+      line: node.loc.start.line,
+      props: mergeProps(fromType, propsFromPattern(param)),
+      text: code.slice(node.start, node.end),
+      node,
+    });
+  };
+
+  const fromClass = (name: string, node: N, cls: N = node) => {
+    const sup = cls.superClass && calleeName(cls.superClass);
+    if (sup !== 'Component' && sup !== 'PureComponent') return;
+    out.push({
+      name,
+      line: node.loc.start.line,
+      props: propsFromType(typeArgs(cls)[0], decls) ?? [],
+      text: code.slice(node.start, node.end),
+      node,
+    });
+  };
+
+  const visitDecl = (n: N, defaultName?: string) => {
+    if (n.type === 'FunctionDeclaration') {
+      const name = n.id?.name ?? defaultName;
+      if (isComponentName(name)) fromFunction(name, n, n);
+    } else if (n.type === 'ClassDeclaration') {
+      const name = n.id?.name ?? defaultName;
+      if (isComponentName(name)) fromClass(name, n);
+    } else if (n.type === 'VariableDeclaration') {
+      for (const d of n.declarations as N[]) {
+        if (d.id.type !== 'Identifier' || !isComponentName(d.id.name)) continue;
+        if (d.init?.type === 'ClassExpression') {
+          fromClass(d.id.name, d, d.init);
+          continue;
+        }
+        const unwrapped = unwrapFunction(d.init);
+        if (!unwrapped) continue;
+        // const X: React.FC<Props> = (...) => ...
+        const fcType = typeArgs(d.id.typeAnnotation?.typeAnnotation)[0];
+        fromFunction(d.id.name, d, unwrapped.fn, unwrapped.propsType ?? fcType);
+      }
+    } else if (
+      (n.type === 'ArrowFunctionExpression' || n.type === 'FunctionExpression') &&
+      defaultName
+    ) {
+      fromFunction(defaultName, n, n);
+    } else if (n.type === 'CallExpression' && defaultName) {
+      const unwrapped = unwrapFunction(n);
+      if (unwrapped) fromFunction(defaultName, n, unwrapped.fn, unwrapped.propsType);
+    }
+  };
+
+  for (const stmt of program.body as N[]) {
+    if (stmt.type === 'ExportNamedDeclaration' && stmt.declaration) visitDecl(stmt.declaration);
+    else if (stmt.type === 'ExportDefaultDeclaration') visitDecl(stmt.declaration, 'default export');
+    else visitDecl(stmt);
+  }
+  return out;
+}
+
+// ---------- Classes ----------
+
+interface ElementClasses {
+  component: string | null;
+  element: string;
+  line: number;
+  classes: string[];
+}
+
+function jsxName(n: N): string {
+  if (n.type === 'JSXIdentifier') return n.name;
+  if (n.type === 'JSXMemberExpression') return `${jsxName(n.object)}.${jsxName(n.property)}`;
+  if (n.type === 'JSXNamespacedName') return `${n.namespace.name}:${n.name.name}`;
+  return '?';
+}
+
+const splitClasses = (s: string) => s.split(/\s+/).filter(Boolean);
+
+/**
+ * Class tokens from a className value: strings, the static parts of template
+ * literals, both branches of conditionals, and the arguments of helpers such
+ * as cn()/clsx()/cva(), including object keys ({ 'font-bold': isActive }).
+ */
+function collectClasses(n: N | null | undefined, out: string[]): void {
+  if (!n) return;
+  switch (n.type) {
+    case 'StringLiteral':
+      out.push(...splitClasses(n.value));
+      break;
+    case 'JSXExpressionContainer':
+      collectClasses(n.expression, out);
+      break;
+    case 'TemplateLiteral': {
+      // Drop tokens glued to an interpolation (`bg-${tone}-500`): they are partial.
+      const quasis = n.quasis as N[];
+      quasis.forEach((q, i) => {
+        const raw: string = q.value.cooked ?? q.value.raw;
+        const tokens = raw.split(/(\s+)/);
+        const words = tokens.filter((t) => t && !/^\s+$/.test(t));
+        const gluedStart = i > 0 && !/^\s/.test(raw);
+        const gluedEnd = i < quasis.length - 1 && !/\s$/.test(raw);
+        words.forEach((w, j) => {
+          if ((j === 0 && gluedStart) || (j === words.length - 1 && gluedEnd)) return;
+          out.push(w);
+        });
+      });
+      break;
+    }
+    case 'ConditionalExpression':
+      collectClasses(n.consequent, out);
+      collectClasses(n.alternate, out);
+      break;
+    case 'LogicalExpression':
+      collectClasses(n.left, out);
+      collectClasses(n.right, out);
+      break;
+    case 'CallExpression':
+      for (const a of n.arguments as N[]) collectClasses(a, out);
+      break;
+    case 'ArrayExpression':
+      for (const e of n.elements as (N | null)[]) collectClasses(e, out);
+      break;
+    case 'ObjectExpression':
+      for (const p of n.properties as N[]) {
+        if (p.type !== 'ObjectProperty') continue;
+        const name = keyName(p.key, p.computed);
+        if (name) out.push(...splitClasses(name));
+        else if (p.key.type === 'TemplateLiteral') collectClasses(p.key, out);
+      }
+      break;
+    case 'TSAsExpression':
+    case 'TSSatisfiesExpression':
+    case 'ParenthesizedExpression':
+      collectClasses(n.expression, out);
+      break;
+    default:
+      break;
+  }
+}
+
+function extractElements(program: N, components: Component[]): ElementClasses[] {
+  const owner = new Map<N, string>(components.map((c) => [c.node, c.name]));
+  const out: ElementClasses[] = [];
+  const walk = (n: N, component: string | null) => {
+    const name = owner.get(n) ?? component;
+    if (n.type === 'JSXOpeningElement') {
+      const attr = (n.attributes as N[]).find(
+        (a) =>
+          a.type === 'JSXAttribute' &&
+          (a.name.name === 'className' || a.name.name === 'class'),
+      );
+      const classes: string[] = [];
+      if (attr) collectClasses(attr.value, classes);
+      out.push({
+        component: name,
+        element: jsxName(n.name),
+        line: n.loc.start.line,
+        classes: [...new Set(classes)],
+      });
+    }
+    for (const c of children(n)) walk(c, name);
+  };
+  walk(program, null);
+  return out;
+}
+
+/** Longest common subsequence of two lists by key: matched index pairs. */
+function lcsPairs<T>(a: T[], b: T[], key: (t: T) => string): [number, number][] {
+  const m = a.length;
+  const n = b.length;
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i]![j] =
+        key(a[i]!) === key(b[j]!) ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+    }
+  }
+  const pairs: [number, number][] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (key(a[i]!) === key(b[j]!)) {
+      pairs.push([i, j]);
+      i++;
+      j++;
+    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) i++;
+    else j++;
+  }
+  return pairs;
+}
+
+function diffClasses(oldEls: ElementClasses[], newEls: ElementClasses[]): ClassChange[] {
+  const groups = new Set([...oldEls, ...newEls].map((e) => e.component ?? ''));
+  const changes: ClassChange[] = [];
+  for (const g of groups) {
+    const a = oldEls.filter((e) => (e.component ?? '') === g);
+    const b = newEls.filter((e) => (e.component ?? '') === g);
+    // Match elements in order by tag; a tie on tag prefers the same classes.
+    const pairs = lcsPairs(a, b, (e) => e.element);
+    const matchedA = new Set(pairs.map(([i]) => i));
+    const matchedB = new Set(pairs.map(([, j]) => j));
+    for (const [i, j] of pairs) {
+      const before = new Set(a[i]!.classes);
+      const after = new Set(b[j]!.classes);
+      const added = [...after].filter((c) => !before.has(c));
+      const removed = [...before].filter((c) => !after.has(c));
+      if (added.length || removed.length) {
+        changes.push({
+          component: b[j]!.component,
+          element: b[j]!.element,
+          kind: 'changed',
+          line: b[j]!.line,
+          side: 'new',
+          added,
+          removed,
+        });
+      }
+    }
+    b.forEach((e, j) => {
+      if (!matchedB.has(j) && e.classes.length) {
+        changes.push({ component: e.component, element: e.element, kind: 'added', line: e.line, side: 'new', added: e.classes, removed: [] });
+      }
+    });
+    a.forEach((e, i) => {
+      if (!matchedA.has(i) && e.classes.length) {
+        changes.push({ component: e.component, element: e.element, kind: 'removed', line: e.line, side: 'old', added: [], removed: e.classes });
+      }
+    });
+  }
+  return changes.sort((x, y) => (x.side === y.side ? x.line - y.line : x.side === 'new' ? -1 : 1));
+}
+
+function diffComponents(before: Component[], after: Component[]): ComponentChange[] {
+  const oldByName = new Map(before.map((c) => [c.name, c]));
+  const newNames = new Set(after.map((c) => c.name));
+  const out: ComponentChange[] = [];
+  for (const c of after) {
+    const prev = oldByName.get(c.name);
+    if (!prev) {
+      out.push({ name: c.name, status: 'added', line: c.line, props: c.props, propsAdded: c.props, propsRemoved: [] });
+      continue;
+    }
+    const propsAdded = c.props.filter((p) => !prev.props.includes(p));
+    const propsRemoved = prev.props.filter((p) => !c.props.includes(p));
+    if (prev.text !== c.text || propsAdded.length || propsRemoved.length) {
+      out.push({ name: c.name, status: 'modified', line: c.line, props: c.props, propsAdded, propsRemoved });
+    }
+  }
+  for (const c of before) {
+    if (!newNames.has(c.name)) {
+      out.push({ name: c.name, status: 'removed', line: c.line, props: c.props, propsAdded: [], propsRemoved: c.props });
+    }
+  }
+  return out;
+}
+
+/**
+ * Compare two versions of a source file (null when the file does not exist on
+ * that side). Returns null when there is nothing React- or class-related to show.
+ */
+export function analyzeFrontend(
+  path: string,
+  oldCode: string | null,
+  newCode: string | null,
+): FrontendInsights | null {
+  if (!isFrontendFile(path)) return null;
+  if ((oldCode?.length ?? 0) > MAX_SOURCE || (newCode?.length ?? 0) > MAX_SOURCE) {
+    return { components: [], classChanges: [], error: 'File too large to analyse.' };
+  }
+  let before: { components: Component[]; elements: ElementClasses[] };
+  let after: { components: Component[]; elements: ElementClasses[] };
+  const analyse = (code: string | null) => {
+    if (code === null) return { components: [], elements: [] };
+    const program = parseSource(code, path);
+    const components = extractComponents(program, code);
+    return { components, elements: extractElements(program, components) };
+  };
+  try {
+    before = analyse(oldCode);
+    after = analyse(newCode);
+  } catch (err) {
+    return {
+      components: [],
+      classChanges: [],
+      error: `Could not parse: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+  const components = diffComponents(before.components, after.components);
+  const classChanges = diffClasses(before.elements, after.elements);
+  if (!components.length && !classChanges.length) return null;
+  return { components, classChanges };
+}
