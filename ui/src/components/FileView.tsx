@@ -1,0 +1,251 @@
+import { Fragment, type ReactNode } from 'react';
+import type { DiffLine, FileDiff, Hunk } from '../../../src/types';
+import { anchorKey, anchorOf, type ReviewComment, type Side } from '../comments';
+import { CommentThread, Composer } from './CommentThread';
+
+export type ViewMode = 'unified' | 'split';
+
+export interface CommentHandlers {
+  commentsByAnchor: Map<string, ReviewComment[]>;
+  draftKey: string | null;
+  openDraft: (path: string, side: Side, line: number, snippet: string) => void;
+  saveDraft: (body: string) => void;
+  cancelDraft: () => void;
+  updateComment: (id: string, body: string) => void;
+  deleteComment: (id: string) => void;
+}
+
+interface Props extends CommentHandlers {
+  file: FileDiff;
+  view: ViewMode;
+  collapsed: boolean;
+  onToggle: () => void;
+  commentCount: number;
+}
+
+const STATUS_LABEL: Record<FileDiff['status'], string> = {
+  added: 'Added',
+  deleted: 'Deleted',
+  modified: 'Modified',
+  renamed: 'Renamed',
+};
+
+export function fileDomId(path: string): string {
+  return `file-${encodeURIComponent(path)}`;
+}
+
+interface SplitRow {
+  left?: DiffLine;
+  right?: DiffLine;
+}
+
+/** Pair each run of deletions with the additions that follow it. */
+function toSplitRows(hunk: Hunk): SplitRow[] {
+  const rows: SplitRow[] = [];
+  let dels: DiffLine[] = [];
+  let adds: DiffLine[] = [];
+  const flush = () => {
+    for (let i = 0; i < Math.max(dels.length, adds.length); i++) {
+      rows.push({ left: dels[i], right: adds[i] });
+    }
+    dels = [];
+    adds = [];
+  };
+  for (const line of hunk.lines) {
+    if (line.type === 'del') {
+      if (adds.length) flush();
+      dels.push(line);
+    } else if (line.type === 'add') {
+      adds.push(line);
+    } else {
+      flush();
+      rows.push({ left: line, right: line });
+    }
+  }
+  flush();
+  return rows;
+}
+
+const SIGN: Record<DiffLine['type'], string> = { add: '+', del: '-', context: ' ' };
+
+function Code({ line }: { line: DiffLine }) {
+  return (
+    <>
+      <span className="sign" aria-hidden>
+        {SIGN[line.type]}
+      </span>
+      {line.content || '​'}
+      {line.noNewline && <span className="no-eol" title="No newline at end of file">⏎̸</span>}
+    </>
+  );
+}
+
+export function FileView(props: Props) {
+  const { file, view, collapsed, onToggle, commentCount } = props;
+  const cols = view === 'split' ? 4 : 3;
+
+  const lineButton = (line: DiffLine, num: number | undefined, label: string) => {
+    if (num === undefined) return <td className="num empty" />;
+    const a = anchorOf(line);
+    return (
+      <td className="num">
+        <button
+          type="button"
+          className="num-btn"
+          aria-label={`Comment on ${label} line ${num}`}
+          onClick={() => props.openDraft(file.path, a.side, a.line, line.content)}
+        >
+          {num}
+        </button>
+      </td>
+    );
+  };
+
+  /** Comment threads and the open composer for the given lines, as a full-width row. */
+  const threadRow = (lines: (DiffLine | undefined)[], key: string): ReactNode => {
+    const seen = new Set<string>();
+    const blocks: ReactNode[] = [];
+    for (const l of lines) {
+      if (!l) continue;
+      const a = anchorOf(l);
+      const k = anchorKey(file.path, a.side, a.line);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const list = props.commentsByAnchor.get(k);
+      if (list?.length) {
+        blocks.push(
+          <CommentThread
+            key={`t${k}`}
+            comments={list}
+            onUpdate={props.updateComment}
+            onDelete={props.deleteComment}
+          />,
+        );
+      }
+      if (props.draftKey === k) {
+        blocks.push(
+          <Composer
+            key={`c${k}`}
+            submitLabel="Add comment"
+            onSubmit={props.saveDraft}
+            onCancel={props.cancelDraft}
+          />,
+        );
+      }
+    }
+    if (!blocks.length) return null;
+    return (
+      <tr key={key} className="thread-row">
+        <td colSpan={cols}>{blocks}</td>
+      </tr>
+    );
+  };
+
+  const renderUnified = (hunk: Hunk) =>
+    hunk.lines.map((line, i) => (
+      <Fragment key={i}>
+        <tr className={`line ${line.type}`}>
+          {lineButton(line, line.oldNo, 'old')}
+          {lineButton(line, line.newNo, 'new')}
+          <td className="code">
+            <Code line={line} />
+          </td>
+        </tr>
+        {threadRow([line], `t${i}`)}
+      </Fragment>
+    ));
+
+  const renderSplit = (hunk: Hunk) =>
+    toSplitRows(hunk).map((row, i) => {
+      const { left, right } = row;
+      const leftType = left ? (left.type === 'context' ? 'context' : 'del') : 'empty';
+      const rightType = right ? (right.type === 'context' ? 'context' : 'add') : 'empty';
+      return (
+        <Fragment key={i}>
+          <tr className="line split">
+            {left ? lineButton(left, left.oldNo, 'old') : <td className="num empty" />}
+            <td className={`code side-left ${leftType}`}>{left && <Code line={left} />}</td>
+            {right ? lineButton(right, right.newNo, 'new') : <td className="num empty" />}
+            <td className={`code side-right ${rightType}`}>{right && <Code line={right} />}</td>
+          </tr>
+          {threadRow([left, right], `t${i}`)}
+        </Fragment>
+      );
+    });
+
+  let body: ReactNode;
+  if (file.binary) {
+    body = <p className="notice">Binary file not shown.</p>;
+  } else if (!file.hunks.length) {
+    body = (
+      <p className="notice">
+        {file.status === 'renamed' ? 'File renamed without content changes.' : 'No content changes.'}
+      </p>
+    );
+  } else {
+    body = (
+      <div className="table-wrap">
+        <table className={`diff ${view}`}>
+          <colgroup>
+            {view === 'split' ? (
+              <>
+                <col className="num-col" />
+                <col />
+                <col className="num-col" />
+                <col />
+              </>
+            ) : (
+              <>
+                <col className="num-col" />
+                <col className="num-col" />
+                <col />
+              </>
+            )}
+          </colgroup>
+          <tbody>
+            {file.hunks.map((hunk, h) => (
+              <Fragment key={h}>
+                <tr className="hunk-header">
+                  <td colSpan={cols}>{hunk.header}</td>
+                </tr>
+                {view === 'split' ? renderSplit(hunk) : renderUnified(hunk)}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  return (
+    <section className="file" id={fileDomId(file.path)}>
+      <header className="file-header">
+        <button
+          type="button"
+          className="collapse-btn"
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Expand file' : 'Collapse file'}
+          onClick={onToggle}
+        >
+          {collapsed ? '▸' : '▾'}
+        </button>
+        <span className={`status-badge ${file.status}`}>{STATUS_LABEL[file.status]}</span>
+        <span className="file-path" title={file.path}>
+          {file.status === 'renamed' && file.oldPath ? (
+            <>
+              <span className="old-path">{file.oldPath}</span> → {file.path}
+            </>
+          ) : (
+            file.path
+          )}
+        </span>
+        <span className="file-stats">
+          {commentCount > 0 && <span className="comment-count">💬 {commentCount}</span>}
+          <span className="adds">+{file.additions}</span>
+          <span className="dels">−{file.deletions}</span>
+        </span>
+      </header>
+      {!collapsed && body}
+    </section>
+  );
+}

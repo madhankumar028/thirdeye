@@ -1,0 +1,36 @@
+{
+  "name": "@madhankumar028/thirdeye",
+  "version": "0.1.0",
+  "description": "A lightweight review workbench for humans reviewing AI-generated code.",
+  "type": "module",
+  "bin": {
+    "thirdeye": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.js"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "build": "npm run build:server && npm run build:ui",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:ui": "vite build",
+    "dev:server": "npm run build:server && node dist/cli.js --port 4317",
+    "dev:ui": "vite",
+    "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.ui.json --noEmit",
+    "test": "npm run build:server && node --test 'dist/**/*.test.js'",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

@@ -1,0 +1,89 @@
+# Thirdeye
+
+A lightweight review workbench for humans reviewing AI-generated code.
+
+Run `thirdeye` in a repository and it opens the current diff in your browser.
+Leave comments on individual lines, then export them all as one prompt to
+paste back into your coding agent. It works on a phone as well as a desktop.
+
+## Usage
+
+```sh
+npx @madhankumar028/thirdeye            # working tree vs HEAD (staged, unstaged and untracked)
+npx @madhankumar028/thirdeye --base main  # everything since this branch left main, plus uncommitted work
+```
+
+```
+thirdeye [options] [path]
+
+  -b, --base <ref>  Diff against the merge-base with <ref>, including uncommitted changes
+  -p, --port <n>    Port (default 4317, or the next free one)
+      --host <h>    Interface to bind (default 127.0.0.1)
+  -v, --version
+  -h, --help
+```
+
+To review from your phone on the same network, run with `--host 0.0.0.0` and
+open `http://<your-computer's-ip>:4317`. Thirdeye has no authentication, so
+anyone who can reach that port can read the diff.
+
+### In the browser
+
+- **Files**: the sidebar (a drawer on narrow screens) lists changed files with
+  their status and line counts.
+- **Unified / Split**: toggle the view. Wide screens default to split and
+  narrow screens to unified. Your choice is remembered.
+- **Comment**: click or tap a line number. Press ⌘/Ctrl+Enter to save and Esc
+  to cancel. Comments are kept in the browser's localStorage, per repository
+  and base, so a refresh doesn't lose them.
+- **Refresh**: re-runs `git diff` after your agent changes things.
+- **Export prompt**: gathers every comment, grouped by file and in line order,
+  with the code each comment refers to, into a prompt you can copy.
+
+## How it works
+
+- `src/cli.ts`: the `thirdeye` bin. It parses arguments and starts the server.
+- `src/git.ts`: runs `git diff` with normalising flags (no colour, no external
+  diff, fixed `a/` and `b/` prefixes, rename detection) and adds untracked
+  files as new files.
+- `src/diff-parser.ts`: turns unified diff text into files, hunks and lines
+  with old/new line numbers. It handles renames, binary files, quoted paths
+  and "no newline at end of file".
+- `src/server.ts`: a plain `node:http` server. `GET /api/diff` returns JSON
+  (shape in `src/types.ts`), and every other path serves the built UI.
+- `ui/`: the React UI, built with Vite into `dist/ui`.
+
+The installed package has no runtime dependencies. React is bundled into the
+UI at build time.
+
+## Development
+
+```sh
+npm install
+npm run build           # server (tsc) and UI (vite) into dist/
+node dist/cli.js --base main /path/to/some/repo
+
+npm test                # parser unit tests (node:test)
+npm run typecheck
+
+# Live UI development: run the API on :4317 and Vite with hot reload, proxying /api
+npm run dev:server -- /path/to/repo   # terminal 1
+npm run dev:ui                        # terminal 2
+```
+
+Requires Node 18.17+ and git.
+
+## Roadmap
+
+### Weekend 1 (this release)
+
+- [x] `thirdeye` CLI with `--base <branch>`
+- [x] Node HTTP server: `git diff` → files and hunks as JSON, plus the static UI
+- [x] React + Vite UI: file list, unified and split views
+- [x] Inline comments on lines, persisted locally
+- [x] Export all comments as a prompt for a coding agent
+- [x] Responsive layout that works at phone width
+
+### Later
+
+To be defined.

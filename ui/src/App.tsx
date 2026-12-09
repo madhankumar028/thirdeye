@@ -1,0 +1,278 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DiffResponse } from '../../src/types';
+import { fetchDiff } from './api';
+import {
+  anchorKey,
+  buildAgentPrompt,
+  newId,
+  useStoredComments,
+  type ReviewComment,
+  type Side,
+} from './comments';
+import { ExportDialog } from './components/ExportDialog';
+import { FileList } from './components/FileList';
+import { FileView, fileDomId, type ViewMode } from './components/FileView';
+
+interface Draft {
+  path: string;
+  side: Side;
+  line: number;
+  snippet: string;
+}
+
+const VIEW_KEY = 'thirdeye:view';
+
+function initialView(): ViewMode {
+  const saved = localStorage.getItem(VIEW_KEY);
+  if (saved === 'unified' || saved === 'split') return saved;
+  return window.matchMedia('(min-width: 1100px)').matches ? 'split' : 'unified';
+}
+
+export function App() {
+  const [diff, setDiff] = useState<DiffResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<ViewMode>(initialView);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activePath, setActivePath] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+
+  const storageKey = diff ? `thirdeye:comments:${diff.repoRoot}:${diff.base}` : null;
+  const [comments, setComments] = useStoredComments(storageKey);
+
+  // Sticky file headers sit below the top bar, whose height changes as it wraps.
+  const topbarRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = topbarRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() =>
+      document.documentElement.style.setProperty('--topbar-h', `${el.offsetHeight}px`),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setDiff(await fetchDiff());
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    localStorage.setItem(VIEW_KEY, view);
+  }, [view]);
+
+  const commentsByAnchor = useMemo(() => {
+    const map = new Map<string, ReviewComment[]>();
+    for (const c of comments) {
+      const k = anchorKey(c.path, c.side, c.line);
+      map.set(k, [...(map.get(k) ?? []), c]);
+    }
+    return map;
+  }, [comments]);
+
+  const commentCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of comments) map.set(c.path, (map.get(c.path) ?? 0) + 1);
+    return map;
+  }, [comments]);
+
+  const totals = useMemo(() => {
+    let additions = 0;
+    let deletions = 0;
+    for (const f of diff?.files ?? []) {
+      additions += f.additions;
+      deletions += f.deletions;
+    }
+    return { additions, deletions };
+  }, [diff]);
+
+  // Comments whose file is no longer in the diff are still exported, so nothing is lost.
+  const orphaned = useMemo(() => {
+    const paths = new Set(diff?.files.map((f) => f.path));
+    return comments.filter((c) => !paths.has(c.path)).length;
+  }, [comments, diff]);
+
+  const selectFile = (path: string) => {
+    setActivePath(path);
+    setDrawerOpen(false);
+    setCollapsed((prev) => {
+      if (!prev.has(path)) return prev;
+      const next = new Set(prev);
+      next.delete(path);
+      return next;
+    });
+    requestAnimationFrame(() =>
+      document.getElementById(fileDomId(path))?.scrollIntoView({ block: 'start' }),
+    );
+  };
+
+  const toggleCollapsed = (path: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+
+  const handlers = {
+    commentsByAnchor,
+    draftKey: draft ? anchorKey(draft.path, draft.side, draft.line) : null,
+    openDraft: (path: string, side: Side, line: number, snippet: string) =>
+      setDraft({ path, side, line, snippet }),
+    cancelDraft: () => setDraft(null),
+    saveDraft: (body: string) => {
+      if (!draft) return;
+      setComments((prev) => [
+        ...prev,
+        { id: newId(), ...draft, body, createdAt: new Date().toISOString() },
+      ]);
+      setDraft(null);
+    },
+    updateComment: (id: string, body: string) =>
+      setComments((prev) => prev.map((c) => (c.id === id ? { ...c, body } : c))),
+    deleteComment: (id: string) => setComments((prev) => prev.filter((c) => c.id !== id)),
+  };
+
+  return (
+    <div className={`app ${drawerOpen ? 'drawer-open' : ''}`}>
+      <header className="topbar" ref={topbarRef}>
+        <div className="title">
+          <span className="logo" aria-hidden>
+            ◉
+          </span>
+          <strong>Thirdeye</strong>
+          {diff && (
+            <span className="repo">
+              {diff.repoName}
+              <span className="base">
+                {diff.base === 'working tree' ? 'working tree' : `vs ${diff.base}`}
+              </span>
+            </span>
+          )}
+        </div>
+        <div className="totals">
+          <span className="adds">+{totals.additions}</span>
+          <span className="dels">−{totals.deletions}</span>
+        </div>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn files-toggle"
+            aria-expanded={drawerOpen}
+            aria-controls="sidebar"
+            onClick={() => setDrawerOpen((o) => !o)}
+          >
+            Files{diff ? ` (${diff.files.length})` : ''}
+          </button>
+          <div className="segmented" role="group" aria-label="Diff view">
+            <button
+              type="button"
+              aria-pressed={view === 'unified'}
+              onClick={() => setView('unified')}
+            >
+              Unified
+            </button>
+            <button type="button" aria-pressed={view === 'split'} onClick={() => setView('split')}>
+              Split
+            </button>
+          </div>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void load()}
+            disabled={loading}
+            title="Re-run git diff"
+            aria-label="Refresh diff"
+          >
+            <span aria-hidden>↻</span>
+            <span className="label-long">{loading ? ' Loading…' : ' Refresh'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!comments.length}
+            onClick={() => setExportOpen(true)}
+          >
+            Export<span className="label-long"> prompt</span>
+            {comments.length ? ` (${comments.length})` : ''}
+          </button>
+        </div>
+      </header>
+
+      <aside id="sidebar" className="sidebar">
+        {diff && (
+          <FileList
+            files={diff.files}
+            activePath={activePath}
+            commentCounts={commentCounts}
+            onSelect={selectFile}
+          />
+        )}
+      </aside>
+      <div className="scrim" onClick={() => setDrawerOpen(false)} />
+
+      <main className="main">
+        {error && (
+          <div className="banner error" role="alert">
+            {error}
+          </div>
+        )}
+        {orphaned > 0 && (
+          <div className="banner">
+            {orphaned} comment{orphaned === 1 ? ' is' : 's are'} on files no longer in this diff.
+            They are still included in the exported prompt.
+          </div>
+        )}
+        {diff && !diff.files.length && (
+          <div className="empty-state">
+            <h2>No changes</h2>
+            <p>
+              {diff.base === 'working tree'
+                ? 'The working tree matches HEAD. Make some changes, or run thirdeye --base main.'
+                : `Nothing differs from ${diff.base}.`}
+            </p>
+          </div>
+        )}
+        {diff && diff.files.length > 0 && !comments.length && (
+          <p className="tip">Tip: tap a line number to leave a comment on that line.</p>
+        )}
+        {diff?.files.map((f) => (
+          <FileView
+            key={f.path}
+            file={f}
+            view={view}
+            collapsed={collapsed.has(f.path)}
+            onToggle={() => toggleCollapsed(f.path)}
+            commentCount={commentCounts.get(f.path) ?? 0}
+            {...handlers}
+          />
+        ))}
+      </main>
+
+      {exportOpen && diff && (
+        <ExportDialog
+          prompt={buildAgentPrompt(diff, comments)}
+          count={comments.length}
+          onClose={() => setExportOpen(false)}
+          onClearAll={() => {
+            setComments([]);
+            setExportOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
