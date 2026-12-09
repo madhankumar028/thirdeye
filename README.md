@@ -1,6 +1,7 @@
 # Thirdeye
 
 A lightweight review workbench for humans reviewing AI-generated code.
+*See what the AI missed.*
 
 Run `thirdeye` in a repository and it opens the current diff in your browser.
 Leave comments on individual lines, then export them all as one prompt to
@@ -75,15 +76,33 @@ Requires Node 18.17+ and git.
 
 ## Roadmap
 
-### Weekend 1 (this release)
+Thirdeye's main angle is frontend-aware review: React components, props and
+Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 
-- [x] `thirdeye` CLI with `--base <branch>`
-- [x] Node HTTP server: `git diff` → files and hunks as JSON, plus the static UI
-- [x] React + Vite UI: file list, unified and split views
-- [x] Inline comments on lines, persisted locally
-- [x] Export all comments as a prompt for a coding agent
-- [x] Responsive layout that works at phone width
+### Weekend 1: core ✅
+
+- [x] `thirdeye` CLI starts a local server
+- [x] Reads the git diff: working tree, or branch vs base (`--base`)
+- [x] Split and unified views in React
+- [x] Inline comments on lines
+- [x] Export all comments as a prompt for a coding agent (pulled forward from Later)
+- [x] Works at phone width (drawer file list, compact toolbar)
+
+### Weekend 2: frontend angle
+
+- [ ] Detect changed React components
+- [ ] Show added and removed props
+- [ ] Tailwind class diffs (added and removed classes per element)
+
+### Weekend 3: mobile
+
+- [ ] Swipe between files
+- [ ] Bottom action bar, large tap targets
+- [ ] Test on a phone over Tailscale
 
 ### Later
 
-To be defined.
+- [ ] Bundle-size delta per change
+- [ ] Design-token drift
+- [ ] GitHub PR URLs through `gh`
+- [ ] Single binary via `bun build --compile`

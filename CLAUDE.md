@@ -1,0 +1,64 @@
+# Thirdeye: project context for Claude Code
+
+## What we are building
+
+**Thirdeye** is a lightweight, fast review workbench for humans reviewing AI-generated code. It is a side project, not a startup.
+
+Why: AI now writes a lot of code, and many developers also use AI to review it, so the human check gets thin. Thirdeye makes the human's own review faster and more reliable. AI can assist inside the tool (summaries, risk flags), but the human stays the decider.
+
+Inspiration: px0.ai (open source, MIT, single Go binary, browser-based review workbench by Arpit Bhayani). Do not copy it. Differentiate.
+
+## Two angles (both chosen)
+
+1. **Frontend-first review (main angle).** Beyond line diffs, show:
+   - changed React components and added/removed props
+   - Tailwind class diffs (added/removed classes per element)
+   - later: bundle-size delta (reuse ideas from RouteWeight) and design-token drift (reuse ideas from TokenGuard)
+2. **Mobile-first UI (bonus).** Responsive layout that works well on a phone over Tailscale: swipe between files, bottom action bar, large tap targets.
+
+Possible later: "send comments to agent" export, which turns inline comments into a structured prompt for Claude Code or Codex.
+
+## Decisions already made
+
+- Language: TypeScript end to end.
+- Backend: Node or Bun, shelling out to `git` (and `gh` later for PR URLs). Prefer a plain HTTP server with no heavy framework.
+- Single binary later via `bun build --compile`. Use `npx` for trying it first.
+- UI: React + Vite. Avoid Monaco (too heavy; the goal is low memory). Use a lightweight diff rendering approach.
+- Parsing components and props: `ts-morph` or Babel.
+- Scope for v1: local repos only. GitHub PR URLs come later.
+- Name: **Thirdeye** (tagline idea: "see what the AI missed"). Fallback names considered: Second Look, Diffdesk, Reviewdesk, Sightline, Vigil, Netra.
+
+## Current state (updated 2026-12-09)
+
+- npm: `thirdeye` returns 404, but `third-eye` exists and npm blocks names that differ only by punctuation. Package name is **`@madhankumar028/thirdeye`**; the bin is still `thirdeye`. Domain availability not checked.
+- Repo: `madhankumar028/thirdeye`, default branch `main`.
+- Weekend 1 is built and tested (see README). The "send comments to agent" export was pulled forward from Later into Weekend 1. The UI is already responsive at phone width (drawer file list, compact toolbar); Weekend 3 adds swipe, a bottom action bar and Tailscale testing.
+- Code map: `src/cli.ts` (bin), `src/git.ts` (runs git), `src/diff-parser.ts` (unified diff → files/hunks), `src/server.ts` (node:http, `/api/diff` + static UI), `src/types.ts` (shared with UI), `ui/` (React + Vite, builds to `dist/ui`).
+- Runtime dependencies: none (React is bundled at build time). Keep it that way unless there is a reason; ask first.
+- Checks: `npm run typecheck`, `npm test` (parser unit tests), and test against a small sample git repo in the browser at desktop and phone width before calling UI work done.
+
+## Roadmap
+
+1. **Weekend 1, core.** CLI starts a local server, reads the git diff (working tree, or branch vs base), shows split and unified views in React, supports inline comments.
+2. **Weekend 2, frontend angle.** Detect changed React components, show prop changes and Tailwind class diffs.
+3. **Weekend 3, mobile.** Responsive layout, swipe between files, bottom action bar, test over Tailscale.
+4. **Later.** Bundle-size delta, token drift, "send comments to agent" export, GitHub PR URL support through `gh`.
+
+## Competitive notes (checked Dec 2026, so verify again)
+
+- **px0.ai:** review workbench + speed-first IDE for AI code. Dashboard across repos and PRs, merge-base diffs, inline comments, agent threads, remote inspection over one HTTP port. General purpose, not React-aware.
+- **Orca:** desktop app that runs multiple agents in isolated git worktrees. Has diff annotation and a mobile companion for monitoring. Orchestration-focused.
+- **cmux:** native macOS terminal (Ghostty-based) for coding agents, with notifications and an in-app browser. Orchestration, not review.
+- **codereviewr (npm):** described as a local code review tool for humans reviewing AI-generated changes. Very close to this idea, so read what it does before building and note where Thirdeye differs.
+  - Checked 2026-12-09 (npm metadata only): v1.0.1, last published 2026-03-29. "Point it at a git repo (or a directory of repos), browse diffs in your browser, leave inline comments, and generate structured markdown feedback you can paste back into your agent session." That matches Thirdeye's Weekend 1 almost exactly, so the difference has to come from Weekend 2 (React components, props, Tailwind classes) and the mobile experience.
+- **AgentTester:** runs one prompt across several agents in worktrees and compares diffs.
+- **Linear Mobile Diffs, pseudocoder, Cursor mobile:** phone-based review exists, so mobile-first alone is not a moat. The frontend-aware review is the main difference.
+
+## About the owner (for tone and fit)
+
+Staff frontend engineer, 10+ years. Strong in React, TypeScript, Next.js and design systems. Prolific indie maker. Prior related projects: RouteWeight (per-route bundle-size diffs), TokenGuard (design-token drift on PRs), DevLog (editor activity journal). Publishes on LinkedIn, Dev.to and Medium, so a build-in-public angle is welcome. Keep answers short and direct.
+
+## Working rules
+
+- Ask before adding anything outside the current weekend's scope.
+- Keep dependencies minimal; no Monaco.
