@@ -37,6 +37,12 @@ prints the URL; open it on your phone. Nothing is exposed to the rest of your
 Wi-Fi network. Thirdeye has no authentication of its own, so anyone in your
 tailnet can read the diff while it runs.
 
+thirdeye only answers requests addressed to this machine: `localhost`, an IP
+address, or the machine's own name (including `.local` and Tailscale MagicDNS
+`.ts.net` names). This blocks DNS-rebinding attacks, where a website you visit
+points its own domain at 127.0.0.1 to read your diff. A request through a
+custom domain or reverse proxy gets a 403.
+
 `--host 0.0.0.0` listens on every interface and lists each address it can be
 reached on. Only use it on a network you trust.
 
