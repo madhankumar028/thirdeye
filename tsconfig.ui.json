@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["ui/src", "src/types.ts"]
+  "include": ["ui/src", "src/types.ts", "src/tailwind.ts"]
 }

@@ -1,4 +1,5 @@
 import { parse, type ParserPlugin } from '@babel/parser';
+import { findConflicts, pairReplacements, parseClass } from './tailwind.js';
 import type { ClassChange, ComponentChange, FrontendInsights } from './types.js';
 
 // Babel's AST is walked generically; a loose node type keeps this independent
@@ -13,8 +14,10 @@ export function isFrontendFile(path: string): boolean {
   return FRONTEND_EXT.test(path);
 }
 
-function parseSource(code: string, path: string): N {
-  const plugins: ParserPlugin[] = ['jsx', 'decorators-legacy'];
+export function parseSource(code: string, path: string): N {
+  // .ts files cannot contain JSX, and the jsx plugin misreads `<T>(x) => x` there.
+  const plainTs = /\.(ts|mts|cts)$/i.test(path);
+  const plugins: ParserPlugin[] = plainTs ? ['typescript', 'decorators-legacy'] : ['jsx', 'decorators-legacy'];
   if (/\.tsx$/i.test(path)) plugins.push('typescript');
   return parse(code, {
     sourceType: 'unambiguous',
@@ -23,11 +26,13 @@ function parseSource(code: string, path: string): N {
   }).program as unknown as N;
 }
 
+export type AstNode = N;
+
 function isNode(v: unknown): v is N {
   return typeof v === 'object' && v !== null && typeof (v as N).type === 'string';
 }
 
-function children(node: N): N[] {
+export function children(node: N): N[] {
   const out: N[] = [];
   for (const key of Object.keys(node)) {
     if (
@@ -154,7 +159,7 @@ interface Component {
 
 const WRAPPERS = new Set(['memo', 'forwardRef', 'observer']);
 
-function calleeName(callee: N): string | null {
+export function calleeName(callee: N): string | null {
   if (callee.type === 'Identifier') return callee.name;
   if (callee.type === 'MemberExpression' && !callee.computed) return callee.property.name;
   return null;
@@ -249,8 +254,11 @@ function extractComponents(program: N, code: string): Component[] {
 interface ElementClasses {
   component: string | null;
   element: string;
+  variant?: string;
   line: number;
   classes: string[];
+  /** Classes that always apply (not behind a condition): the only ones checked for conflicts. */
+  always: string[];
 }
 
 function jsxName(n: N): string {
@@ -262,66 +270,142 @@ function jsxName(n: N): string {
 
 const splitClasses = (s: string) => s.split(/\s+/).filter(Boolean);
 
+/** Helpers whose arguments, including object keys, are class names. */
+const CLASS_JOINERS = new Set(['cn', 'clsx', 'cx', 'classnames', 'classNames', 'twMerge', 'twJoin', 'tw']);
+const VARIANT_FACTORIES = new Set(['cva', 'tv']);
+
+interface Collected {
+  all: string[];
+  always: string[];
+}
+
+function addTokens(out: Collected, tokens: string[], conditional: boolean) {
+  out.all.push(...tokens);
+  if (!conditional) out.always.push(...tokens);
+}
+
+function templateTokens(n: N): string[] {
+  // Drop tokens glued to an interpolation (`bg-${tone}-500`): they are partial.
+  const quasis = n.quasis as N[];
+  const out: string[] = [];
+  quasis.forEach((q, i) => {
+    const raw: string = q.value.cooked ?? q.value.raw;
+    const words = raw.split(/\s+/).filter(Boolean);
+    const gluedStart = i > 0 && !/^\s/.test(raw);
+    const gluedEnd = i < quasis.length - 1 && !/\s$/.test(raw);
+    words.forEach((w, j) => {
+      if ((j === 0 && gluedStart) || (j === words.length - 1 && gluedEnd)) return;
+      out.push(w);
+    });
+  });
+  return out;
+}
+
 /**
  * Class tokens from a className value: strings, the static parts of template
- * literals, both branches of conditionals, and the arguments of helpers such
- * as cn()/clsx()/cva(), including object keys ({ 'font-bold': isActive }).
+ * literals, both branches of conditionals, and the arguments of joiners such
+ * as cn()/clsx(), including object keys ({ 'font-bold': isActive }).
+ * Calls to anything else (e.g. a cva() result: button({ size })) add nothing.
  */
-function collectClasses(n: N | null | undefined, out: string[]): void {
+function collectClasses(n: N | null | undefined, out: Collected, conditional = false, inJoiner = false): void {
   if (!n) return;
   switch (n.type) {
     case 'StringLiteral':
-      out.push(...splitClasses(n.value));
+      addTokens(out, splitClasses(n.value), conditional);
       break;
     case 'JSXExpressionContainer':
-      collectClasses(n.expression, out);
+      collectClasses(n.expression, out, conditional, inJoiner);
       break;
-    case 'TemplateLiteral': {
-      // Drop tokens glued to an interpolation (`bg-${tone}-500`): they are partial.
-      const quasis = n.quasis as N[];
-      quasis.forEach((q, i) => {
-        const raw: string = q.value.cooked ?? q.value.raw;
-        const tokens = raw.split(/(\s+)/);
-        const words = tokens.filter((t) => t && !/^\s+$/.test(t));
-        const gluedStart = i > 0 && !/^\s/.test(raw);
-        const gluedEnd = i < quasis.length - 1 && !/\s$/.test(raw);
-        words.forEach((w, j) => {
-          if ((j === 0 && gluedStart) || (j === words.length - 1 && gluedEnd)) return;
-          out.push(w);
-        });
-      });
+    case 'TemplateLiteral':
+      addTokens(out, templateTokens(n), conditional);
       break;
-    }
     case 'ConditionalExpression':
-      collectClasses(n.consequent, out);
-      collectClasses(n.alternate, out);
+      collectClasses(n.consequent, out, true, inJoiner);
+      collectClasses(n.alternate, out, true, inJoiner);
       break;
     case 'LogicalExpression':
-      collectClasses(n.left, out);
-      collectClasses(n.right, out);
+      // `a && 'x'` / `a || 'x'`: the right side is conditional.
+      collectClasses(n.left, out, conditional, inJoiner);
+      collectClasses(n.right, out, true, inJoiner);
       break;
-    case 'CallExpression':
-      for (const a of n.arguments as N[]) collectClasses(a, out);
+    case 'CallExpression': {
+      const name = calleeName(n.callee);
+      if (name && CLASS_JOINERS.has(name)) {
+        for (const a of n.arguments as N[]) collectClasses(a, out, conditional, true);
+      }
       break;
+    }
     case 'ArrayExpression':
-      for (const e of n.elements as (N | null)[]) collectClasses(e, out);
+      if (inJoiner) for (const e of n.elements as (N | null)[]) collectClasses(e, out, conditional, true);
       break;
     case 'ObjectExpression':
+      if (!inJoiner) break;
       for (const p of n.properties as N[]) {
         if (p.type !== 'ObjectProperty') continue;
         const name = keyName(p.key, p.computed);
-        if (name) out.push(...splitClasses(name));
-        else if (p.key.type === 'TemplateLiteral') collectClasses(p.key, out);
+        if (name) addTokens(out, splitClasses(name), true);
+        else if (p.key.type === 'TemplateLiteral') addTokens(out, templateTokens(p.key), true);
       }
       break;
     case 'TSAsExpression':
     case 'TSSatisfiesExpression':
+    case 'TSNonNullExpression':
     case 'ParenthesizedExpression':
-      collectClasses(n.expression, out);
+      collectClasses(n.expression, out, conditional, inJoiner);
       break;
     default:
       break;
   }
+}
+
+function classesOf(n: N | null | undefined, inJoiner = false): Collected {
+  const out: Collected = { all: [], always: [] };
+  collectClasses(n, out, false, inJoiner);
+  return { all: [...new Set(out.all)], always: [...new Set(out.always)] };
+}
+
+/** Each base / variant option / compound variant of a cva()/tv() call, as its own entry. */
+function variantEntries(call: N, name: string): ElementClasses[] {
+  const out: ElementClasses[] = [];
+  const line = (n: N) => n.loc.start.line;
+  const push = (variant: string, node: N | null | undefined, at: N) => {
+    const c = classesOf(node, true);
+    out.push({ component: null, element: name, variant, line: line(at), classes: c.all, always: c.always });
+  };
+  const [base, config] = call.arguments as N[];
+  if (base && base.type !== 'ObjectExpression') push('base', base, base);
+  const cfg = base?.type === 'ObjectExpression' ? base : config;
+  if (cfg?.type !== 'ObjectExpression') return out;
+  for (const prop of cfg.properties as N[]) {
+    if (prop.type !== 'ObjectProperty') continue;
+    const key = keyName(prop.key, prop.computed);
+    if ((key === 'base' || key === 'class' || key === 'className') && base?.type === 'ObjectExpression') {
+      push('base', prop.value, prop);
+    } else if (key === 'variants' && prop.value.type === 'ObjectExpression') {
+      for (const v of prop.value.properties as N[]) {
+        const vName = v.type === 'ObjectProperty' ? keyName(v.key, v.computed) : null;
+        if (!vName || v.value.type !== 'ObjectExpression') continue;
+        for (const o of v.value.properties as N[]) {
+          const oName = o.type === 'ObjectProperty' ? keyName(o.key, o.computed) : null;
+          if (!oName) continue;
+          // tv() allows { slotName: '...' } objects per option; read every string in it.
+          const value = o.value.type === 'ObjectExpression'
+            ? { type: 'ArrayExpression', elements: (o.value.properties as N[]).map((x) => x.value) }
+            : o.value;
+          push(`${vName}=${oName}`, value, o);
+        }
+      }
+    } else if (key === 'compoundVariants' && prop.value.type === 'ArrayExpression') {
+      (prop.value.elements as N[]).forEach((el, i) => {
+        if (el?.type !== 'ObjectExpression') return;
+        const cls = (el.properties as N[]).find(
+          (x) => x.type === 'ObjectProperty' && ['class', 'className'].includes(keyName(x.key, x.computed) ?? ''),
+        );
+        if (cls) push(`compound #${i + 1}`, cls.value, el);
+      });
+    }
+  }
+  return out;
 }
 
 function extractElements(program: N, components: Component[]): ElementClasses[] {
@@ -335,14 +419,23 @@ function extractElements(program: N, components: Component[]): ElementClasses[] 
           a.type === 'JSXAttribute' &&
           (a.name.name === 'className' || a.name.name === 'class'),
       );
-      const classes: string[] = [];
-      if (attr) collectClasses(attr.value, classes);
+      const c = classesOf(attr?.value);
       out.push({
         component: name,
         element: jsxName(n.name),
         line: n.loc.start.line,
-        classes: [...new Set(classes)],
+        classes: c.all,
+        always: c.always,
       });
+    }
+    // const buttonVariants = cva('...', { variants: ... })
+    if (
+      n.type === 'VariableDeclarator' &&
+      n.id.type === 'Identifier' &&
+      n.init?.type === 'CallExpression' &&
+      VARIANT_FACTORIES.has(calleeName(n.init.callee) ?? '')
+    ) {
+      out.push(...variantEntries(n.init, n.id.name));
     }
     for (const c of children(n)) walk(c, name);
   };
@@ -375,14 +468,50 @@ function lcsPairs<T>(a: T[], b: T[], key: (t: T) => string): [number, number][] 
   return pairs;
 }
 
+function makeChange(
+  e: ElementClasses,
+  kind: ClassChange['kind'],
+  side: 'old' | 'new',
+  added: string[],
+  removed: string[],
+  before: ElementClasses | null,
+): ClassChange {
+  const paired = kind === 'changed' ? pairReplacements(added, removed) : { replaced: [], added, removed };
+  const newClasses = side === 'new' ? new Set(paired.added.concat(paired.replaced.map((r) => r.to))) : new Set<string>();
+  // Report a conflict only if this change introduced one.
+  const oldConflicts = new Set((before ? findConflicts(before.always) : []).map((g) => [...g].sort().join(' ')));
+  const conflicts = side === 'new'
+    ? findConflicts(e.always).filter((g) => g.some((c) => newClasses.has(c)) && !oldConflicts.has([...g].sort().join(' ')))
+    : [];
+  return {
+    component: e.component,
+    element: e.element,
+    ...(e.variant ? { variant: e.variant } : {}),
+    kind,
+    line: e.line,
+    side,
+    added: paired.added,
+    removed: paired.removed,
+    replaced: paired.replaced,
+    conflicts,
+    arbitrary: e.classes.filter((c) => newClasses.has(c) && parseClass(c).arbitrary),
+  };
+}
+
 function diffClasses(oldEls: ElementClasses[], newEls: ElementClasses[]): ClassChange[] {
-  const groups = new Set([...oldEls, ...newEls].map((e) => e.component ?? ''));
+  const groupKey = (e: ElementClasses) => (e.variant !== undefined ? `cva:${e.element}` : `jsx:${e.component ?? ''}`);
+  const groups = new Set([...oldEls, ...newEls].map(groupKey));
   const changes: ClassChange[] = [];
   for (const g of groups) {
-    const a = oldEls.filter((e) => (e.component ?? '') === g);
-    const b = newEls.filter((e) => (e.component ?? '') === g);
-    // Match elements in order by tag; a tie on tag prefers the same classes.
-    const pairs = lcsPairs(a, b, (e) => e.element);
+    const a = oldEls.filter((e) => groupKey(e) === g);
+    const b = newEls.filter((e) => groupKey(e) === g);
+    // JSX elements match in order by tag; cva entries by variant name.
+    const pairs = g.startsWith('cva:')
+      ? b.flatMap((e, j) => {
+          const i = a.findIndex((x) => x.variant === e.variant);
+          return i >= 0 ? [[i, j] as [number, number]] : [];
+        })
+      : lcsPairs(a, b, (e) => e.element);
     const matchedA = new Set(pairs.map(([i]) => i));
     const matchedB = new Set(pairs.map(([, j]) => j));
     for (const [i, j] of pairs) {
@@ -390,27 +519,13 @@ function diffClasses(oldEls: ElementClasses[], newEls: ElementClasses[]): ClassC
       const after = new Set(b[j]!.classes);
       const added = [...after].filter((c) => !before.has(c));
       const removed = [...before].filter((c) => !after.has(c));
-      if (added.length || removed.length) {
-        changes.push({
-          component: b[j]!.component,
-          element: b[j]!.element,
-          kind: 'changed',
-          line: b[j]!.line,
-          side: 'new',
-          added,
-          removed,
-        });
-      }
+      if (added.length || removed.length) changes.push(makeChange(b[j]!, 'changed', 'new', added, removed, a[i]!));
     }
     b.forEach((e, j) => {
-      if (!matchedB.has(j) && e.classes.length) {
-        changes.push({ component: e.component, element: e.element, kind: 'added', line: e.line, side: 'new', added: e.classes, removed: [] });
-      }
+      if (!matchedB.has(j) && e.classes.length) changes.push(makeChange(e, 'added', 'new', e.classes, [], null));
     });
     a.forEach((e, i) => {
-      if (!matchedA.has(i) && e.classes.length) {
-        changes.push({ component: e.component, element: e.element, kind: 'removed', line: e.line, side: 'old', added: [], removed: e.classes });
-      }
+      if (!matchedA.has(i) && e.classes.length) changes.push(makeChange(e, 'removed', 'old', [], e.classes, null));
     });
   }
   return changes.sort((x, y) => (x.side === y.side ? x.line - y.line : x.side === 'new' ? -1 : 1));

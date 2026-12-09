@@ -62,6 +62,23 @@ reached on. Only use it on a network you trust.
   Class lists are read from string literals, template literals and helpers
   such as `cn()`/`clsx()`, including object keys like `{ 'opacity-50': disabled }`.
   Click any entry to jump to that line.
+- **Tailwind-aware classes**: a changed value at the same breakpoint or state
+  shows as one change (`md:p-4 → md:p-6`). Changes are grouped by prefix
+  (`base`, `md`, `hover`…). Classes that set the same property and always
+  apply together (`p-4 p-6`) are flagged as a conflict. Newly added arbitrary
+  values (`max-w-[642px]`) are flagged as possible design-token drift.
+  `cva()`/`tv()` definitions are diffed per variant
+  (`buttonVariants · size=sm: text-xs → text-sm`).
+- **Security**: rule-based checks on the lines a change adds, for common
+  OWASP Top 10 (2021) problems: XSS sinks (`dangerouslySetInnerHTML` without a
+  sanitiser, `innerHTML`, `v-html`, `javascript:` URLs), `eval`, SQL and shell
+  commands built from strings, hardcoded secrets and committed `.env` files,
+  secrets in `NEXT_PUBLIC_`/`VITE_` variables, wildcard CORS, disabled TLS
+  checks, tokens in `localStorage`, open redirects, weak hashes and more.
+  Each finding shows a severity, its OWASP category and a suggested fix, and
+  **Comment** turns it into a review comment for the agent prompt. Secret
+  values are masked. These are heuristics to focus a human review, not a full
+  security audit.
 - **Refresh**: re-runs `git diff` after your agent changes things.
 - **Export prompt**: gathers every comment, grouped by file and in line order,
   with the code each comment refers to, into a prompt you can copy.
@@ -82,6 +99,10 @@ reached on. Only use it on a network you trust.
   the versions to diff their classes.
 - `src/network.ts`: finds the Tailscale address (100.64.0.0/10) for
   `--host tailscale`.
+- `src/tailwind.ts`: maps a Tailwind class to its variant and the CSS
+  property it sets, for replacements and conflicts.
+- `src/security.ts`: the OWASP rules, run on added lines. Secrets are masked,
+  and `dangerouslySetInnerHTML` is checked on the parsed code.
 - `src/server.ts`: a plain `node:http` server. `GET /api/diff` returns JSON
   (shape in `src/types.ts`), and every other path serves the built UI.
 - `ui/`: the React UI, built with Vite into `dist/ui`.
@@ -133,6 +154,12 @@ Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 - [x] Bottom action bar, large tap targets
 - [x] `--host tailscale`: bind to the Tailscale address only
 - [ ] Test on a real phone over Tailscale
+
+### Weekend 4: Tailwind depth and security ✅
+
+- [x] `cva()`/`tv()` variants diffed per option
+- [x] Tailwind-aware class diff: replacements, breakpoint/state groups, conflicts, arbitrary values
+- [x] OWASP Top 10 risk flags on added lines, with one-tap "Comment"
 
 ### Later
 

@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { parseUnifiedDiff } from './diff-parser.js';
 import { analyzeFrontend, isFrontendFile } from './frontend.js';
+import { scanSecurity } from './security.js';
 import type { DiffResponse, FileDiff } from './types.js';
 
 const run = promisify(execFile);
@@ -97,20 +98,31 @@ async function addedFilesDiff(root: string, includeIndex: boolean): Promise<stri
   return out;
 }
 
-/** Add React component, prop and class insights to changed JS/JSX/TSX files. */
-async function addFrontendInsights(root: string, baseCommit: string | null, files: FileDiff[]) {
+const SCRIPT_FILE = /\.(jsx|tsx|js|mjs|cjs|ts|mts|cts)$/i;
+
+/**
+ * Add React insights to changed JS/JSX/TSX files and security findings to
+ * every changed text file.
+ */
+async function addInsights(root: string, baseCommit: string | null, files: FileDiff[]) {
   await Promise.all(
     files.map(async (f) => {
-      if (f.binary || !isFrontendFile(f.path)) return;
-      const oldCode =
-        f.oldPath && baseCommit && f.status !== 'added'
-          ? await git(root, ['cat-file', 'blob', `${baseCommit}:${f.oldPath}`]).catch(() => null)
+      if (f.binary) return;
+      const frontend = isFrontendFile(f.path);
+      const newCode =
+        f.newPath && (frontend || SCRIPT_FILE.test(f.path))
+          ? await readFile(join(root, f.newPath), 'utf8').catch(() => null)
           : null;
-      const newCode = f.newPath
-        ? await readFile(join(root, f.newPath), 'utf8').catch(() => null)
-        : null;
-      const insights = analyzeFrontend(f.path, oldCode, newCode);
-      if (insights) f.frontend = insights;
+      if (frontend) {
+        const oldCode =
+          f.oldPath && baseCommit && f.status !== 'added'
+            ? await git(root, ['cat-file', 'blob', `${baseCommit}:${f.oldPath}`]).catch(() => null)
+            : null;
+        const insights = analyzeFrontend(f.path, oldCode, newCode);
+        if (insights) f.frontend = insights;
+      }
+      const findings = scanSecurity(f, newCode);
+      if (findings.length) f.security = findings;
     }),
   );
 }
@@ -123,7 +135,7 @@ export async function getDiff(cwd: string, base: string | undefined): Promise<Di
   const added = await addedFilesDiff(root, baseCommit === null);
   const files = parseUnifiedDiff(tracked + added);
   files.sort((a, b) => a.path.localeCompare(b.path));
-  await addFrontendInsights(root, baseCommit, files);
+  await addInsights(root, baseCommit, files);
   return {
     repoName: basename(root),
     repoRoot: root,

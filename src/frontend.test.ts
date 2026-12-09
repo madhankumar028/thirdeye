@@ -86,11 +86,11 @@ test('finds added, removed and modified components with prop changes', () => {
 test('diffs classes per element, including cn() args, objects and templates', () => {
   const r = analyzeFrontend('src/ui.tsx', BEFORE, AFTER);
   assert.ok(r);
-  const changes = r.classChanges.map((c) => [c.component, c.element, c.kind, c.added, c.removed]);
+  const changes = r.classChanges.map((c) => [c.component, c.element, c.kind, c.added, c.removed, c.replaced]);
   assert.deepEqual(changes, [
-    ['Button', 'button', 'changed', ['rounded-lg', 'text-sm'], ['rounded-md']],
-    ['Input', 'label', 'added', ['block', 'gap-1'], []],
-    ['Legacy', 'p', 'removed', [], ['text-sm']],
+    ['Button', 'button', 'changed', ['text-sm'], [], [{ from: 'rounded-md', to: 'rounded-lg' }]],
+    ['Input', 'label', 'added', ['block', 'gap-1'], [], []],
+    ['Legacy', 'p', 'removed', [], ['text-sm'], []],
   ]);
   const button = r.classChanges[0]!;
   assert.equal(button.line, 14);
@@ -120,4 +120,99 @@ test('unparseable source reports an error instead of throwing', () => {
   const r = analyzeFrontend('bad.jsx', null, 'export function X( { return <div className="a"> }');
   assert.match(r?.error ?? '', /^Could not parse/);
   assert.deepEqual(r?.components, []);
+});
+
+const one = (before: string, after: string) => analyzeFrontend('x.tsx', before, after)?.classChanges ?? [];
+
+test('tailwind: same utility and variant is one replacement; other variants stay separate', () => {
+  const [c] = one(
+    'export const A = () => <b className="p-2 md:p-4 text-sm text-gray-600 hover:bg-gray-100" />',
+    'export const A = () => <b className="p-2 md:p-6 text-base text-gray-700 hover:bg-gray-200 lg:p-8" />',
+  );
+  assert.deepEqual(c?.replaced, [
+    { from: 'md:p-4', to: 'md:p-6' },
+    { from: 'text-sm', to: 'text-base' },
+    { from: 'text-gray-600', to: 'text-gray-700' },
+    { from: 'hover:bg-gray-100', to: 'hover:bg-gray-200' },
+  ]);
+  assert.deepEqual(c?.added, ['lg:p-8']);
+  assert.deepEqual(c?.removed, []);
+});
+
+test('tailwind: text size vs colour and border width vs colour are different properties', () => {
+  const [c] = one(
+    'export const A = () => <b className="text-sm border border-gray-200" />',
+    'export const A = () => <b className="text-red-500 border-2 border-gray-200" />',
+  );
+  assert.deepEqual(c?.replaced, [{ from: 'border', to: 'border-2' }]);
+  assert.deepEqual(c?.added, ['text-red-500']);
+  assert.deepEqual(c?.removed, ['text-sm']);
+});
+
+test('tailwind: flags conflicts the change introduced, but not conditional alternatives', () => {
+  const [c] = one(
+    'export const A = ({ s }) => <b className={cn("p-2", s ? "text-xs" : "text-sm")} />',
+    'export const A = ({ s }) => <b className={cn("p-2 p-4 md:p-2", s ? "text-xs" : "text-sm")} />',
+  );
+  assert.deepEqual(c?.conflicts, [['p-2', 'p-4']]);
+  const [d] = one(
+    'export const A = () => <b className="p-2 p-4" />',
+    'export const A = () => <b className="p-2 p-4 mt-1" />',
+  );
+  assert.deepEqual(d?.conflicts, [], 'pre-existing conflict is not reported again');
+});
+
+test('tailwind: flags newly added arbitrary values', () => {
+  const [c] = one(
+    'export const A = () => <b className="p-4 w-[200px]" />',
+    'export const A = () => <b className="p-[13px] w-[200px] bg-[#ff0000] md:[&>*]:mt-2" />',
+  );
+  assert.deepEqual(c?.arbitrary, ['p-[13px]', 'bg-[#ff0000]']);
+  assert.deepEqual(c?.replaced, [{ from: 'p-4', to: 'p-[13px]' }]);
+});
+
+test('cva(): diffs base, each variant option and compound variants', () => {
+  const before = `
+import { cva } from 'class-variance-authority';
+export const buttonVariants = cva('inline-flex rounded-md', {
+  variants: {
+    size: { sm: 'h-8 text-xs', md: 'h-10 text-sm' },
+    intent: { primary: ['bg-blue-600', 'text-white'] },
+  },
+  compoundVariants: [{ size: 'sm', intent: 'primary', class: 'uppercase' }],
+  defaultVariants: { size: 'md' },
+});
+export const Button = ({ size }) => <button className={buttonVariants({ size })} />;
+`;
+  const after = before
+    .replace("'inline-flex rounded-md'", "'inline-flex rounded-lg'")
+    .replace("sm: 'h-8 text-xs'", "sm: 'h-8 text-sm'")
+    .replace("class: 'uppercase'", "class: 'uppercase tracking-wide'")
+    .replace("intent: { primary: ['bg-blue-600', 'text-white'] }", "intent: { primary: ['bg-blue-600', 'text-white'], danger: 'bg-red-600 text-white' }");
+  const changes = one(before, after);
+  assert.deepEqual(
+    changes.map((c) => [c.element, c.variant, c.kind, c.replaced.map((r) => `${r.from}>${r.to}`), c.added, c.removed]),
+    [
+      ['buttonVariants', 'base', 'changed', ['rounded-md>rounded-lg'], [], []],
+      ['buttonVariants', 'size=sm', 'changed', ['text-xs>text-sm'], [], []],
+      ['buttonVariants', 'intent=danger', 'added', [], ['bg-red-600', 'text-white'], []],
+      ['buttonVariants', 'compound #1', 'changed', [], ['tracking-wide'], []],
+    ],
+  );
+});
+
+test('object keys only count as classes inside class joiners', () => {
+  // button({ size }) and styles.x are not class lists: no bogus "size" or "variants" classes.
+  assert.deepEqual(
+    one(
+      'export const A = ({ size }) => <b className={button({ size: "sm" })} />',
+      'export const A = ({ size }) => <b className={button({ size: "md", tone })} />',
+    ),
+    [],
+  );
+  const [c] = one(
+    'export const A = ({ on }) => <b className={clsx("p-2", { "font-bold": on })} />',
+    'export const A = ({ on }) => <b className={clsx("p-2", { "font-semibold": on, [x]: y })} />',
+  );
+  assert.deepEqual(c?.replaced, [{ from: 'font-bold', to: 'font-semibold' }]);
 });

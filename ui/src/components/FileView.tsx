@@ -3,6 +3,7 @@ import type { DiffLine, FileDiff, Hunk } from '../../../src/types';
 import { anchorKey, anchorOf, type ReviewComment, type Side } from '../comments';
 import { CommentThread, Composer } from './CommentThread';
 import { FileFrontendPanel, type JumpTo } from './FrontendPanel';
+import { FileSecurityPanel, type CommentOnFinding, type HasFindingComment } from './SecurityPanel';
 
 export type ViewMode = 'unified' | 'split';
 
@@ -23,6 +24,8 @@ interface Props extends CommentHandlers {
   onToggle: () => void;
   commentCount: number;
   onJump: JumpTo;
+  onCommentFinding: CommentOnFinding;
+  hasFindingComment: HasFindingComment;
 }
 
 const STATUS_LABEL: Record<FileDiff['status'], string> = {
@@ -109,6 +112,13 @@ function Code({ line }: { line: DiffLine }) {
 export function FileView(props: Props) {
   const { file, view, collapsed, onToggle, commentCount } = props;
   const cols = view === 'split' ? 4 : 3;
+  // New-side line → most severe finding on it, for the row marker.
+  const findingAt = new Map<number, string>();
+  for (const f of file.security ?? []) if (!findingAt.has(f.line)) findingAt.set(f.line, f.severity);
+  const markClass = (l?: DiffLine) => {
+    const sev = l?.newNo !== undefined && l.type !== 'del' ? findingAt.get(l.newNo) : undefined;
+    return sev ? ` has-finding sev-${sev}` : '';
+  };
 
   const lineButton = (line: DiffLine, num: number | undefined, label: string) => {
     if (num === undefined) return <td className="num empty" />;
@@ -170,7 +180,7 @@ export function FileView(props: Props) {
   const renderUnified = (hunk: Hunk) =>
     hunk.lines.map((line, i) => (
       <Fragment key={i}>
-        <tr className={`line ${line.type}`} data-anchors={anchorsAttr(line)}>
+        <tr className={`line ${line.type}${markClass(line)}`} data-anchors={anchorsAttr(line)}>
           {lineButton(line, line.oldNo, 'old')}
           {lineButton(line, line.newNo, 'new')}
           <td className="code">
@@ -188,7 +198,7 @@ export function FileView(props: Props) {
       const rightType = right ? (right.type === 'context' ? 'context' : 'add') : 'empty';
       return (
         <Fragment key={i}>
-          <tr className="line split" data-anchors={anchorsAttr(left, right)}>
+          <tr className={`line split${markClass(right)}`} data-anchors={anchorsAttr(left, right)}>
             {left ? lineButton(left, left.oldNo, 'old') : <td className="num empty" />}
             <td className={`code side-left ${leftType}`}>{left && <Code line={left} />}</td>
             {right ? lineButton(right, right.newNo, 'new') : <td className="num empty" />}
@@ -272,6 +282,15 @@ export function FileView(props: Props) {
           <span className="dels">−{file.deletions}</span>
         </span>
       </header>
+      {!collapsed && file.security && (
+        <FileSecurityPanel
+          path={file.path}
+          findings={file.security}
+          onJump={props.onJump}
+          onComment={props.onCommentFinding}
+          hasComment={props.hasFindingComment}
+        />
+      )}
       {!collapsed && file.frontend && (
         <FileFrontendPanel path={file.path} insights={file.frontend} onJump={props.onJump} />
       )}

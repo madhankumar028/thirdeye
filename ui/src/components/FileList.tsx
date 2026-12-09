@@ -26,6 +26,8 @@ export function FileList({ files, activePath, commentCounts, onSelect }: Props) 
         const [dir, name] = splitPath(f.path);
         const count = commentCounts.get(f.path) ?? 0;
         const reactCount = f.frontend?.components.length ?? 0;
+        const secCount = f.security?.length ?? 0;
+        const secHigh = f.security?.some((x) => x.severity === 'high');
         return (
           <li key={f.path}>
             <button
@@ -42,6 +44,11 @@ export function FileList({ files, activePath, commentCounts, onSelect }: Props) 
                 {dir && <span className="dir">{dir}</span>}
               </span>
               <span className="file-item-meta">
+                {secCount > 0 && (
+                  <span className={`sec-count ${secHigh ? 'high' : ''}`} title={`${secCount} security finding(s)`}>
+                    ⚠ {secCount}
+                  </span>
+                )}
                 {reactCount > 0 && (
                   <span className="react-count" title={`${reactCount} React component change(s)`}>
                     ⚛ {reactCount}

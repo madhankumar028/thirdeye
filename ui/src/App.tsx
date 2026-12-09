@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DiffResponse, FileDiff } from '../../src/types';
+import type { DiffResponse, FileDiff, SecurityFinding } from '../../src/types';
 import { fetchDiff } from './api';
 import {
   anchorKey,
@@ -13,6 +13,7 @@ import { ExportDialog } from './components/ExportDialog';
 import { FileList } from './components/FileList';
 import { FileView, fileDomId, type ViewMode } from './components/FileView';
 import { FrontendSummary } from './components/FrontendPanel';
+import { SecuritySummary, findingCommentBody } from './components/SecurityPanel';
 import { BottomBar } from './components/BottomBar';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useSwipe } from './hooks/useSwipe';
@@ -223,6 +224,26 @@ export function App() {
     deleteComment: (id: string) => setComments((prev) => prev.filter((c) => c.id !== id)),
   };
 
+  // A security finding becomes an ordinary line comment, so it reaches the agent prompt.
+  const hasFindingComment = (path: string, f: SecurityFinding) =>
+    comments.some((c) => c.path === path && c.side === 'new' && c.line === f.line && c.body === findingCommentBody(f));
+  const commentOnFinding = (path: string, f: SecurityFinding) => {
+    if (hasFindingComment(path, f)) return;
+    setComments((prev) => [
+      ...prev,
+      {
+        id: newId(),
+        path,
+        side: 'new',
+        line: f.line,
+        snippet: f.snippet, // already masked for secrets
+        body: findingCommentBody(f),
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  };
+  const securityProps = { onJump: jumpTo, onComment: commentOnFinding, hasComment: hasFindingComment };
+
   const banners = (
     <>
       {error && (
@@ -258,6 +279,8 @@ export function App() {
       onToggle={() => toggleCollapsed(f.path)}
       commentCount={commentCounts.get(f.path) ?? 0}
       onJump={jumpTo}
+      onCommentFinding={commentOnFinding}
+      hasFindingComment={hasFindingComment}
       {...handlers}
     />
   );
@@ -386,6 +409,7 @@ export function App() {
                       <strong>{comments.length}</strong> comments
                     </span>
                   </div>
+                  <SecuritySummary files={diff.files} {...securityProps} />
                   <FrontendSummary files={diff.files} onJump={jumpTo} />
                   <section className="overview-files">
                     <h3>Files</h3>
@@ -405,6 +429,7 @@ export function App() {
           </div>
         ) : (
           <>
+            {diff && <SecuritySummary files={diff.files} {...securityProps} />}
             {diff && <FrontendSummary files={diff.files} onJump={jumpTo} />}
             {diff && diff.files.length > 0 && !comments.length && (
               <p className="tip">Tip: tap a line number to leave a comment on that line.</p>

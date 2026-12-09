@@ -40,14 +40,38 @@ export interface ComponentChange {
 export interface ClassChange {
   /** Enclosing component, or null at module level. */
   component: string | null;
-  /** JSX tag, e.g. "button" or "Card.Header". */
+  /** JSX tag, e.g. "button" or "Card.Header", or the variable holding a cva()/tv() definition. */
   element: string;
+  /** For cva()/tv() definitions: "base", "size=sm", "compound #1". */
+  variant?: string;
   kind: 'changed' | 'added' | 'removed';
   /** Element start line: in the new file, or in the old file for removed elements. */
   line: number;
   side: 'old' | 'new';
   added: string[];
   removed: string[];
+  /** Same utility, new value, same breakpoint/state: "md:p-4" → "md:p-6". */
+  replaced: { from: string; to: string }[];
+  /** Classes that set the same property under the same variant and always apply together. */
+  conflicts: string[][];
+  /** Newly added arbitrary values such as "p-[13px]", candidates for a design token. */
+  arbitrary: string[];
+}
+
+export type Severity = 'high' | 'medium' | 'low';
+
+/** A likely security problem on an added line, mapped to the OWASP Top 10 (2021). */
+export interface SecurityFinding {
+  rule: string;
+  title: string;
+  /** e.g. "A03:2021 Injection" */
+  owasp: string;
+  severity: Severity;
+  /** Line in the new file. */
+  line: number;
+  /** The offending code, with any secret value masked. */
+  snippet: string;
+  advice: string;
 }
 
 /** React-aware view of a changed .jsx/.tsx/.js file. */
@@ -69,6 +93,7 @@ export interface FileDiff {
   deletions: number;
   hunks: Hunk[];
   frontend?: FrontendInsights;
+  security?: SecurityFinding[];
 }
 
 export interface DiffResponse {
