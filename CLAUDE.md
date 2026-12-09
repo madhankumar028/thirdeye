@@ -26,6 +26,7 @@ Possible later: "send comments to agent" export, which turns inline comments int
 - UI: React + Vite. Avoid Monaco (too heavy; the goal is low memory). Use a lightweight diff rendering approach.
 - Parsing components and props: `ts-morph` or Babel.
 - Scope for v1: local repos only. GitHub PR URLs come later.
+- Positioning (decided 2026-12-09): thirdeye is the review layer for frontend code that AI assistants (Cursor, Gemini Code Assist, Claude Code) write. It does not compete with them as an editor or code generator. Don't propose features that turn it into one; stick to the roadmap below.
 - Name: **thirdeye**, final. Always call it thirdeye; do not suggest other names. Tagline idea: "see what the AI missed". The npm package is `@madhankumar028/thirdeye` and the command is `thirdeye`.
 
 ## Current state (updated 2026-12-09)
