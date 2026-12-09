@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DiffResponse } from '../../src/types';
+import type { DiffResponse, FileDiff } from '../../src/types';
 import { fetchDiff } from './api';
 import {
   anchorKey,
@@ -13,6 +13,9 @@ import { ExportDialog } from './components/ExportDialog';
 import { FileList } from './components/FileList';
 import { FileView, fileDomId, type ViewMode } from './components/FileView';
 import { FrontendSummary } from './components/FrontendPanel';
+import { BottomBar } from './components/BottomBar';
+import { useMediaQuery } from './hooks/useMediaQuery';
+import { useSwipe } from './hooks/useSwipe';
 
 interface Draft {
   path: string;
@@ -39,6 +42,12 @@ export function App() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<Draft | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  // Phones show one page at a time: the overview (null) or a single file.
+  const compact = useMediaQuery('(max-width: 767px)');
+  const [pagePath, setPagePath] = useState<string | null>(null);
+  const [slideFrom, setSlideFrom] = useState<'left' | 'right' | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
 
   const storageKey = diff ? `thirdeye:comments:${diff.repoRoot}:${diff.base}` : null;
   const [comments, setComments] = useStoredComments(storageKey);
@@ -106,9 +115,51 @@ export function App() {
     return comments.filter((c) => !paths.has(c.path)).length;
   }, [comments, diff]);
 
-  const selectFile = (path: string) => {
-    setActivePath(path);
+  const pages: (string | null)[] = useMemo(() => [null, ...(diff?.files.map((f) => f.path) ?? [])], [diff]);
+  // A refresh can drop the file on screen; fall back to the overview.
+  const pageIndex = Math.max(0, pages.indexOf(pagePath));
+  const currentFile = compact && pageIndex > 0 ? diff?.files[pageIndex - 1] : undefined;
+
+  const goToPage = (index: number, from: 'left' | 'right' | null = null) => {
+    const target = pages[Math.min(Math.max(index, 0), pages.length - 1)] ?? null;
+    setSlideFrom(from);
+    setPagePath(target);
+    if (target) setActivePath(target);
+    window.scrollTo(0, 0);
+  };
+  const prevPage = () => goToPage(pageIndex - 1, 'left');
+  const nextPage = () => goToPage(pageIndex + 1, 'right');
+
+  useSwipe(mainRef, pageRef, {
+    enabled: compact,
+    canPrev: pageIndex > 0,
+    canNext: pageIndex < pages.length - 1,
+    onPrev: prevPage,
+    onNext: nextPage,
+  });
+
+  // Arrow keys page through files on phones with keyboards (and when testing).
+  useEffect(() => {
+    if (!compact) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('textarea, input') || exportOpen) return;
+      if (e.key === 'ArrowLeft' && pageIndex > 0) prevPage();
+      if (e.key === 'ArrowRight' && pageIndex < pages.length - 1) nextPage();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const selectFile = (path: string | null) => {
     setDrawerOpen(false);
+    if (compact) {
+      const i = pages.indexOf(path);
+      goToPage(i, i > pageIndex ? 'right' : i < pageIndex ? 'left' : null);
+      return;
+    }
+    if (!path) return;
+    setActivePath(path);
     setCollapsed((prev) => {
       if (!prev.has(path)) return prev;
       const next = new Set(prev);
@@ -163,14 +214,78 @@ export function App() {
     deleteComment: (id: string) => setComments((prev) => prev.filter((c) => c.id !== id)),
   };
 
+  const banners = (
+    <>
+      {error && (
+        <div className="banner error" role="alert">
+          {error}
+        </div>
+      )}
+      {orphaned > 0 && (
+        <div className="banner">
+          {orphaned} comment{orphaned === 1 ? ' is' : 's are'} on files no longer in this diff.
+          They are still included in the exported prompt.
+        </div>
+      )}
+      {diff && !diff.files.length && (
+        <div className="empty-state">
+          <h2>No changes</h2>
+          <p>
+            {diff.base === 'working tree'
+              ? 'The working tree matches HEAD. Make some changes, or run thirdeye --base main.'
+              : `Nothing differs from ${diff.base}.`}
+          </p>
+        </div>
+      )}
+    </>
+  );
+
+  const renderFile = (f: FileDiff) => (
+    <FileView
+      key={f.path}
+      file={f}
+      view={view}
+      collapsed={collapsed.has(f.path)}
+      onToggle={() => toggleCollapsed(f.path)}
+      commentCount={commentCounts.get(f.path) ?? 0}
+      onJump={jumpTo}
+      {...handlers}
+    />
+  );
+
+  const viewToggle = (
+    <div className="segmented" role="group" aria-label="Diff view">
+      <button type="button" aria-pressed={view === 'unified'} onClick={() => setView('unified')}>
+        Unified
+      </button>
+      <button type="button" aria-pressed={view === 'split'} onClick={() => setView('split')}>
+        Split
+      </button>
+    </div>
+  );
+
+  const refreshButton = (
+    <button
+      type="button"
+      className="btn"
+      onClick={() => void load()}
+      disabled={loading}
+      title="Re-run git diff"
+      aria-label="Refresh diff"
+    >
+      <span aria-hidden>↻</span>
+      <span className="label-long">{loading ? ' Loading…' : ' Refresh'}</span>
+    </button>
+  );
+
   return (
-    <div className={`app ${drawerOpen ? 'drawer-open' : ''}`}>
+    <div className={`app ${drawerOpen ? 'drawer-open' : ''} ${compact ? 'compact' : ''}`}>
       <header className="topbar" ref={topbarRef}>
         <div className="title">
           <span className="logo" aria-hidden>
             ◉
           </span>
-          <strong>Thirdeye</strong>
+          <strong className="brand">Thirdeye</strong>
           {diff && (
             <span className="repo">
               {diff.repoName}
@@ -180,60 +295,57 @@ export function App() {
             </span>
           )}
         </div>
-        <div className="totals">
-          <span className="adds">+{totals.additions}</span>
-          <span className="dels">−{totals.deletions}</span>
-        </div>
-        <div className="actions">
-          <button
-            type="button"
-            className="btn files-toggle"
-            aria-expanded={drawerOpen}
-            aria-controls="sidebar"
-            onClick={() => setDrawerOpen((o) => !o)}
-          >
-            Files{diff ? ` (${diff.files.length})` : ''}
-          </button>
-          <div className="segmented" role="group" aria-label="Diff view">
-            <button
-              type="button"
-              aria-pressed={view === 'unified'}
-              onClick={() => setView('unified')}
-            >
-              Unified
-            </button>
-            <button type="button" aria-pressed={view === 'split'} onClick={() => setView('split')}>
-              Split
-            </button>
+        {compact ? (
+          <div className="actions">
+            {viewToggle}
+            {refreshButton}
           </div>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => void load()}
-            disabled={loading}
-            title="Re-run git diff"
-            aria-label="Refresh diff"
-          >
-            <span aria-hidden>↻</span>
-            <span className="label-long">{loading ? ' Loading…' : ' Refresh'}</span>
-          </button>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!comments.length}
-            onClick={() => setExportOpen(true)}
-          >
-            Export<span className="label-long"> prompt</span>
-            {comments.length ? ` (${comments.length})` : ''}
-          </button>
-        </div>
+        ) : (
+          <>
+            <div className="totals">
+              <span className="adds">+{totals.additions}</span>
+              <span className="dels">−{totals.deletions}</span>
+            </div>
+            <div className="actions">
+              <button
+                type="button"
+                className="btn files-toggle"
+                aria-expanded={drawerOpen}
+                aria-controls="sidebar"
+                onClick={() => setDrawerOpen((o) => !o)}
+              >
+                Files{diff ? ` (${diff.files.length})` : ''}
+              </button>
+              {viewToggle}
+              {refreshButton}
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!comments.length}
+                onClick={() => setExportOpen(true)}
+              >
+                Export<span className="label-long"> prompt</span>
+                {comments.length ? ` (${comments.length})` : ''}
+              </button>
+            </div>
+          </>
+        )}
       </header>
 
       <aside id="sidebar" className="sidebar">
+        {diff && compact && (
+          <button
+            type="button"
+            className={`file-item overview-item ${pageIndex === 0 ? 'active' : ''}`}
+            onClick={() => selectFile(null)}
+          >
+            Overview
+          </button>
+        )}
         {diff && (
           <FileList
             files={diff.files}
-            activePath={activePath}
+            activePath={compact && pageIndex === 0 ? null : activePath}
             commentCounts={commentCounts}
             onSelect={selectFile}
           />
@@ -241,45 +353,70 @@ export function App() {
       </aside>
       <div className="scrim" onClick={() => setDrawerOpen(false)} />
 
-      <main className="main">
-        {error && (
-          <div className="banner error" role="alert">
-            {error}
+      <main className="main" ref={mainRef}>
+        {banners}
+        {compact ? (
+          <div
+            ref={pageRef}
+            key={pagePath ?? '\u0000overview'}
+            className={`page ${slideFrom ? `slide-from-${slideFrom}` : ''}`}
+          >
+            {currentFile ? (
+              renderFile(currentFile)
+            ) : (
+              diff &&
+              diff.files.length > 0 && (
+                <div className="overview">
+                  <div className="overview-stats">
+                    <span>
+                      <strong>{diff.files.length}</strong> files
+                    </span>
+                    <span className="adds">+{totals.additions}</span>
+                    <span className="dels">−{totals.deletions}</span>
+                    <span>
+                      <strong>{comments.length}</strong> comments
+                    </span>
+                  </div>
+                  <FrontendSummary files={diff.files} onJump={jumpTo} />
+                  <section className="overview-files">
+                    <h3>Files</h3>
+                    <FileList
+                      files={diff.files}
+                      activePath={null}
+                      commentCounts={commentCounts}
+                      onSelect={selectFile}
+                    />
+                  </section>
+                  <p className="tip">
+                    Swipe left and right to move between files. Tap a line number to comment.
+                  </p>
+                </div>
+              )
+            )}
           </div>
+        ) : (
+          <>
+            {diff && <FrontendSummary files={diff.files} onJump={jumpTo} />}
+            {diff && diff.files.length > 0 && !comments.length && (
+              <p className="tip">Tip: tap a line number to leave a comment on that line.</p>
+            )}
+            {diff?.files.map(renderFile)}
+          </>
         )}
-        {orphaned > 0 && (
-          <div className="banner">
-            {orphaned} comment{orphaned === 1 ? ' is' : 's are'} on files no longer in this diff.
-            They are still included in the exported prompt.
-          </div>
-        )}
-        {diff && !diff.files.length && (
-          <div className="empty-state">
-            <h2>No changes</h2>
-            <p>
-              {diff.base === 'working tree'
-                ? 'The working tree matches HEAD. Make some changes, or run thirdeye --base main.'
-                : `Nothing differs from ${diff.base}.`}
-            </p>
-          </div>
-        )}
-        {diff && <FrontendSummary files={diff.files} onJump={jumpTo} />}
-        {diff && diff.files.length > 0 && !comments.length && (
-          <p className="tip">Tip: tap a line number to leave a comment on that line.</p>
-        )}
-        {diff?.files.map((f) => (
-          <FileView
-            key={f.path}
-            file={f}
-            view={view}
-            collapsed={collapsed.has(f.path)}
-            onToggle={() => toggleCollapsed(f.path)}
-            commentCount={commentCounts.get(f.path) ?? 0}
-            onJump={jumpTo}
-            {...handlers}
-          />
-        ))}
       </main>
+
+      {compact && diff && diff.files.length > 0 && (
+        <BottomBar
+          index={pageIndex}
+          total={pages.length}
+          label={currentFile ? (currentFile.path.split('/').pop() ?? currentFile.path) : 'Overview'}
+          commentCount={comments.length}
+          onPrev={prevPage}
+          onNext={nextPage}
+          onFiles={() => setDrawerOpen(true)}
+          onExport={() => setExportOpen(true)}
+        />
+      )}
 
       {exportOpen && diff && (
         <ExportDialog

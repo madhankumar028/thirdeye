@@ -353,7 +353,7 @@ button {
 }
 .file-path {
   font: 13px var(--mono);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   min-width: 0;
   flex: 1;
 }
@@ -874,5 +874,190 @@ tr.flash td:first-child {
     border-radius: 0;
     max-height: none;
     height: 100dvh;
+  }
+}
+
+/* ---------- Phone: one page at a time ---------- */
+
+.app.compact .main {
+  touch-action: pan-y; /* vertical scroll stays native; horizontal drags are swipes */
+  overflow-x: clip;
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+}
+.app.compact .topbar {
+  flex-wrap: nowrap;
+}
+.app.compact .title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app.compact .brand {
+  display: none;
+}
+.app.compact .actions {
+  width: auto;
+  flex: none;
+}
+.app.compact .segmented button {
+  min-height: 40px;
+  padding: 6px 10px;
+}
+.app.compact .actions .btn {
+  min-width: 44px;
+  min-height: 42px;
+}
+
+.page {
+  will-change: transform;
+}
+.page.slide-from-right {
+  animation: slide-from-right 180ms ease-out;
+}
+.page.slide-from-left {
+  animation: slide-from-left 180ms ease-out;
+}
+@keyframes slide-from-right {
+  from {
+    transform: translateX(40%);
+    opacity: 0.4;
+  }
+}
+@keyframes slide-from-left {
+  from {
+    transform: translateX(-40%);
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page.slide-from-right,
+  .page.slide-from-left {
+    animation: none;
+  }
+}
+
+.overview-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: baseline;
+  padding: 4px 4px 12px;
+  font-size: 15px;
+}
+.overview-stats .adds,
+.overview-stats .dels {
+  font-family: var(--mono);
+}
+.overview-files {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  background: var(--bg-soft);
+}
+.overview-files h3 {
+  margin: 0;
+  padding: 10px 12px 0;
+  font-size: 15px;
+}
+.overview-item {
+  margin: 8px 8px 0;
+  width: calc(100% - 16px);
+  font-weight: 600;
+}
+
+.bottombar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto 56px;
+  gap: 6px;
+  align-items: center;
+  padding: 8px max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.06);
+}
+.bb-btn {
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+.bb-btn:disabled {
+  opacity: 0.35;
+}
+.bb-export {
+  padding: 0 14px;
+  font-size: 15px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.bb-current {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  cursor: pointer;
+}
+.bb-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 14px var(--mono);
+}
+.bb-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ---------- Touch: larger targets ---------- */
+
+@media (pointer: coarse) {
+  /* Padding, not line-height, so wrapped code stays tight while each
+     line-number button is at least 24px tall (WCAG 2.2 target size). */
+  table.diff {
+    line-height: 1.6;
+  }
+  table.diff td.code {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  table.diff .num-btn {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  col.num-col,
+  table.split col.num-col {
+    width: 40px;
+  }
+  .comment-actions {
+    gap: 4px;
+  }
+  .comment-actions .link {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .collapse-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .fe-jump {
+    min-height: 40px;
+  }
+  .composer-actions .btn {
+    min-height: 44px;
   }
 }

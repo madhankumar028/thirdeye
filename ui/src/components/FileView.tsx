@@ -32,6 +32,20 @@ const STATUS_LABEL: Record<FileDiff['status'], string> = {
   renamed: 'Renamed',
 };
 
+/** Let long paths wrap after a slash instead of mid-name. */
+function breakablePath(path: string): ReactNode {
+  return path.split('/').map((part, i, all) => (
+    <Fragment key={i}>
+      {part}
+      {i < all.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </Fragment>
+  ));
+}
+
 export function fileDomId(path: string): string {
   return `file-${encodeURIComponent(path)}`;
 }
@@ -245,10 +259,11 @@ export function FileView(props: Props) {
         <span className="file-path" title={file.path}>
           {file.status === 'renamed' && file.oldPath ? (
             <>
-              <span className="old-path">{file.oldPath}</span> → {file.path}
+              <span className="old-path">{breakablePath(file.oldPath)}</span> →{' '}
+              {breakablePath(file.path)}
             </>
           ) : (
-            file.path
+            breakablePath(file.path)
           )}
         </span>
         <span className="file-stats">

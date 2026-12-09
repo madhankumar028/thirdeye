@@ -19,19 +19,37 @@ thirdeye [options] [path]
 
   -b, --base <ref>  Diff against the merge-base with <ref>, including uncommitted changes
   -p, --port <n>    Port (default 4317, or the next free one)
-      --host <h>    Interface to bind (default 127.0.0.1)
+      --host <h>    Interface to bind (default 127.0.0.1; "tailscale" for your tailnet only)
   -v, --version
   -h, --help
 ```
 
-To review from your phone on the same network, run with `--host 0.0.0.0` and
-open `http://<your-computer's-ip>:4317`. Thirdeye has no authentication, so
-anyone who can reach that port can read the diff.
+### Review from your phone over Tailscale
+
+With [Tailscale](https://tailscale.com) running on your computer and phone:
+
+```sh
+npx @madhankumar028/thirdeye --base main --host tailscale
+```
+
+thirdeye binds only to your computer's Tailscale address (100.x.y.z) and
+prints the URL; open it on your phone. Nothing is exposed to the rest of your
+Wi-Fi network. Thirdeye has no authentication of its own, so anyone in your
+tailnet can read the diff while it runs.
+
+`--host 0.0.0.0` listens on every interface and lists each address it can be
+reached on. Only use it on a network you trust.
 
 ### In the browser
 
-- **Files**: the sidebar (a drawer on narrow screens) lists changed files with
+- **Files**: the sidebar (a drawer on tablets) lists changed files with
   their status and line counts.
+- **On a phone** (under 768px wide), thirdeye shows one page at a time: an
+  overview with the React summary and file list, then one file per page.
+  Swipe left and right to move between files, or use the bottom bar:
+  ‹ previous · current file (tap for the file list) · Export · next ›.
+  Arrow keys work too. Tap targets are at least 24px for diff lines and 44px
+  for buttons.
 - **Unified / Split**: toggle the view. Wide screens default to split and
   narrow screens to unified. Your choice is remembered.
 - **Comment**: click or tap a line number. Press ⌘/Ctrl+Enter to save and Esc
@@ -62,6 +80,8 @@ anyone who can reach that port can read the diff.
   `forwardRef` and class components) and their props (from destructuring and
   local `interface`/`type` declarations), then matches JSX elements between
   the versions to diff their classes.
+- `src/network.ts`: finds the Tailscale address (100.64.0.0/10) for
+  `--host tailscale`.
 - `src/server.ts`: a plain `node:http` server. `GET /api/diff` returns JSON
   (shape in `src/types.ts`), and every other path serves the built UI.
 - `ui/`: the React UI, built with Vite into `dist/ui`.
@@ -76,7 +96,7 @@ npm install
 npm run build           # server (tsc) and UI (vite) into dist/
 node dist/cli.js --base main /path/to/some/repo
 
-npm test                # unit tests for the diff parser and React analysis (node:test)
+npm test                # unit tests: diff parser, React analysis, Tailscale address detection
 npm run typecheck
 
 # Live UI development: run the API on :4317 and Vite with hot reload, proxying /api
@@ -108,9 +128,11 @@ Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 
 ### Weekend 3: mobile
 
-- [ ] Swipe between files
-- [ ] Bottom action bar, large tap targets
-- [ ] Test on a phone over Tailscale
+- [x] One file per page on phones, with an overview page
+- [x] Swipe between files
+- [x] Bottom action bar, large tap targets
+- [x] `--host tailscale`: bind to the Tailscale address only
+- [ ] Test on a real phone over Tailscale
 
 ### Later
 

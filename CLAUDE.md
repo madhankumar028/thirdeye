@@ -32,10 +32,10 @@ Possible later: "send comments to agent" export, which turns inline comments int
 
 - npm: `thirdeye` returns 404, but `third-eye` exists and npm blocks names that differ only by punctuation. Package name is **`@madhankumar028/thirdeye`**; the bin is still `thirdeye`. Domain availability not checked.
 - Repo: `madhankumar028/thirdeye`, default branch `main`.
-- Weekends 1 and 2 are built and tested (see README). The "send comments to agent" export was pulled forward from Later into Weekend 1. The UI is already responsive at phone width (drawer file list, compact toolbar); Weekend 3 adds swipe, a bottom action bar and Tailscale testing.
-- Code map: `src/cli.ts` (bin), `src/git.ts` (runs git), `src/diff-parser.ts` (unified diff → files/hunks), `src/frontend.ts` (React components, props and class diffs via `@babel/parser`), `src/server.ts` (node:http, `/api/diff` + static UI), `src/types.ts` (shared with UI), `ui/` (React + Vite, builds to `dist/ui`).
+- Weekends 1, 2 and 3 are built and tested (see README). Weekend 3 is not yet tested on a real phone over Tailscale; that needs the owner's devices. The "send comments to agent" export was pulled forward from Later into Weekend 1. Phones (under 768px) get one page at a time (overview, then one file per page) with swipe, a bottom action bar and `--host tailscale`; tablets and desktops keep all files stacked.
+- Code map: `src/cli.ts` (bin), `src/git.ts` (runs git), `src/diff-parser.ts` (unified diff → files/hunks), `src/frontend.ts` (React components, props and class diffs via `@babel/parser`), `src/network.ts` (Tailscale address detection), `src/server.ts` (node:http, `/api/diff` + static UI), `src/types.ts` (shared with UI), `ui/` (React + Vite, builds to `dist/ui`; `ui/src/hooks/useSwipe.ts` for phone paging).
 - Runtime dependencies: only `@babel/parser` (React is bundled at build time). Keep it that way unless there is a reason; ask first.
-- Checks: `npm run typecheck`, `npm test` (diff parser and React analysis unit tests), and test against a small sample git repo in the browser at desktop and phone width before calling UI work done.
+- Checks: `npm run typecheck`, `npm test` (unit tests), and test against a small sample git repo in the browser at desktop and phone width before calling UI work done. Simulate phone swipes with real touch events (Chrome DevTools protocol `Input.dispatchTouchEvent`), not clicks.
 
 ## Roadmap
 
