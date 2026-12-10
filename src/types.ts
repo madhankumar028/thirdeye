@@ -96,6 +96,37 @@ export interface FileDiff {
   security?: SecurityFinding[];
 }
 
+export type CheckTool = 'typescript' | 'eslint';
+
+/** A type or lint problem that the change introduced (absent from the base). */
+export interface CheckProblem {
+  tool: CheckTool;
+  /** Repo-relative path of the file, in its new location. */
+  file: string;
+  line: number;
+  column: number;
+  /** "TS2322" or an ESLint rule id such as "react-hooks/exhaustive-deps". */
+  code: string;
+  message: string;
+  severity: 'error' | 'warning';
+  /** True when the line is shown in the diff, so the UI can jump to it. */
+  inDiff: boolean;
+}
+
+export interface ToolRun {
+  tool: CheckTool;
+  status: 'ok' | 'skipped' | 'failed';
+  /** What ran, or why it was skipped or failed. */
+  detail: string;
+  durationMs: number;
+  newCount: number;
+}
+
+export type ChecksResult =
+  | { status: 'disabled' }
+  | { status: 'running'; startedAt: string }
+  | { status: 'done'; startedAt: string; finishedAt: string; tools: ToolRun[]; problems: CheckProblem[] };
+
 export interface DiffResponse {
   repoName: string;
   repoRoot: string;

@@ -29,12 +29,12 @@ Possible later: "send comments to agent" export, which turns inline comments int
 - Positioning (decided 2026-12-09): thirdeye is the review layer for frontend code that AI assistants (Cursor, Gemini Code Assist, Claude Code) write. It does not compete with them as an editor or code generator. Don't propose features that turn it into one; stick to the roadmap below.
 - Name: **thirdeye**, final. Always call it thirdeye; do not suggest other names. Tagline idea: "see what the AI missed". The npm package is `@madhankumar028/thirdeye` and the command is `thirdeye`.
 
-## Current state (updated 2026-12-09)
+## Current state (updated 2026-12-10)
 
 - npm: `thirdeye` returns 404, but `third-eye` exists and npm blocks names that differ only by punctuation. Package name is **`@madhankumar028/thirdeye`**; the bin is still `thirdeye`. Domain availability not checked.
 - Repo: `madhankumar028/thirdeye`, default branch `main`.
-- Weekends 1, 2 and 3 are built and tested (see README), plus a Weekend 4: Tailwind-aware class diff (replacements, variant groups, conflicts, arbitrary values, cva()/tv()) and OWASP Top 10 risk flags on added lines. Weekend 3 is not yet tested on a real phone over Tailscale; that needs the owner's devices. The "send comments to agent" export was pulled forward from Later into Weekend 1. Phones (under 768px) get one page at a time (overview, then one file per page) with swipe, a bottom action bar and `--host tailscale`; tablets and desktops keep all files stacked.
-- Code map: `src/cli.ts` (bin), `src/git.ts` (runs git), `src/diff-parser.ts` (unified diff → files/hunks), `src/frontend.ts` (React components, props and class diffs via `@babel/parser`), `src/tailwind.ts` (class → variant + property group), `src/security.ts` (OWASP rules on added lines; secrets masked), `src/network.ts` (Tailscale address detection), `src/server.ts` (node:http, `/api/diff` + static UI; refuses Host headers that don't name this machine, against DNS rebinding), `src/types.ts` (shared with UI), `ui/` (React + Vite, builds to `dist/ui`; `ui/src/hooks/useSwipe.ts` for phone paging).
+- Weekends 1, 2 and 3 are built and tested (see README), plus a Weekend 4: Tailwind-aware class diff (replacements, variant groups, conflicts, arbitrary values, cva()/tv()) and OWASP Top 10 risk flags on added lines. Weekend 5 adds type and lint checks: the project's own `tsc` and ESLint run on base and change, and only new problems are shown. Weekend 3 is not yet tested on a real phone over Tailscale; that needs the owner's devices. The "send comments to agent" export was pulled forward from Later into Weekend 1. Phones (under 768px) get one page at a time (overview, then one file per page) with swipe, a bottom action bar and `--host tailscale`; tablets and desktops keep all files stacked.
+- Code map: `src/cli.ts` (bin), `src/git.ts` (runs git), `src/diff-parser.ts` (unified diff → files/hunks), `src/frontend.ts` (React components, props and class diffs via `@babel/parser`), `src/tailwind.ts` (class → variant + property group), `src/security.ts` (OWASP rules on added lines; secrets masked), `src/network.ts` (Tailscale address detection), `src/checks.ts` (runs the project's tsc/ESLint on a `git archive` copy of the base and on the working tree, reports only new problems), `src/server.ts` (node:http, `/api/diff`, `/api/checks` + static UI; refuses Host headers that don't name this machine, against DNS rebinding), `src/types.ts` (shared with UI), `ui/` (React + Vite, builds to `dist/ui`; `ui/src/hooks/useSwipe.ts` for phone paging).
 - Runtime dependencies: only `@babel/parser` (React is bundled at build time). Keep it that way unless there is a reason; ask first.
 - Checks: `npm run typecheck`, `npm test` (unit tests), and test against a small sample git repo in the browser at desktop and phone width before calling UI work done. Simulate phone swipes with real touch events (Chrome DevTools protocol `Input.dispatchTouchEvent`), not clicks.
 
@@ -61,6 +61,8 @@ Staff frontend engineer, 10+ years. Strong in React, TypeScript, Next.js and des
 
 ## Working rules
 
+- No AI model, ever: every check is deterministic. Logic bugs are covered only as far as tools find them (type and lint errors); don't add model-based checks.
+- Type and lint checks use only tools already in the project's `node_modules`; never install or download them (no `npx`), never write into the user's repo, and never run ESLint when the change edits its config.
 - Security flags are deterministic rules, not AI. Each rule needs unit tests with both flagged cases and safe look-alikes; prefer missing an issue over noisy false positives. Never show a full secret value anywhere in the UI or export.
 
 - Ask before adding anything outside the current weekend's scope.

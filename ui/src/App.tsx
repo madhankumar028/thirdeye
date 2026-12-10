@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DiffResponse, FileDiff, SecurityFinding } from '../../src/types';
-import { fetchDiff } from './api';
+import type { CheckProblem, ChecksResult, DiffResponse, FileDiff, SecurityFinding } from '../../src/types';
+import { fetchChecks, fetchDiff } from './api';
+import { ChecksSummary, problemCommentBody } from './components/ChecksPanel';
 import {
   anchorKey,
   buildAgentPrompt,
@@ -85,6 +86,45 @@ export function App() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Type and lint checks take a while: poll until the server has them for this diff.
+  const [checks, setChecks] = useState<ChecksResult | null>(null);
+  const diffStamp = diff?.generatedAt;
+  useEffect(() => {
+    if (!diffStamp) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const result = await fetchChecks();
+        if (stop) return;
+        setChecks(result);
+        if (result.status === 'running') timer = setTimeout(() => void poll(), 1500);
+      } catch {
+        if (!stop) setChecks(null); // checks are extra; the diff still works without them
+      }
+    };
+    void poll();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [diffStamp]);
+
+  const problemsByPath = useMemo(() => {
+    const map = new Map<string, CheckProblem[]>();
+    if (checks?.status === 'done') {
+      for (const p of checks.problems) map.set(p.file, [...(map.get(p.file) ?? []), p]);
+    }
+    return map;
+  }, [checks]);
+  const problemCounts = useMemo(() => {
+    const map = new Map<string, [number, number]>();
+    for (const [path, list] of problemsByPath) {
+      map.set(path, [list.length, list.filter((p) => p.severity === 'error').length]);
+    }
+    return map;
+  }, [problemsByPath]);
 
   useEffect(() => {
     try {
@@ -244,6 +284,30 @@ export function App() {
   };
   const securityProps = { onJump: jumpTo, onComment: commentOnFinding, hasComment: hasFindingComment };
 
+  // Likewise for a new type or lint problem.
+  const hasProblemComment = (p: CheckProblem) =>
+    comments.some((c) => c.path === p.file && c.side === 'new' && c.line === p.line && c.body === problemCommentBody(p));
+  const commentOnProblem = (p: CheckProblem) => {
+    if (hasProblemComment(p)) return;
+    const line = diff?.files
+      .find((f) => f.path === p.file)
+      ?.hunks.flatMap((h) => h.lines)
+      .find((l) => l.newNo === p.line && l.type !== 'del');
+    setComments((prev) => [
+      ...prev,
+      {
+        id: newId(),
+        path: p.file,
+        side: 'new',
+        line: p.line,
+        snippet: line?.content ?? '',
+        body: problemCommentBody(p),
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  };
+  const checksProps = { checks, onJump: jumpTo, onComment: commentOnProblem, hasComment: hasProblemComment };
+
   const banners = (
     <>
       {error && (
@@ -281,6 +345,9 @@ export function App() {
       onJump={jumpTo}
       onCommentFinding={commentOnFinding}
       hasFindingComment={hasFindingComment}
+      problems={problemsByPath.get(f.path) ?? []}
+      onCommentProblem={commentOnProblem}
+      hasProblemComment={hasProblemComment}
       {...handlers}
     />
   );
@@ -379,6 +446,7 @@ export function App() {
             files={diff.files}
             activePath={compact && pageIndex === 0 ? null : activePath}
             commentCounts={commentCounts}
+            problemCounts={problemCounts}
             onSelect={selectFile}
           />
         )}
@@ -410,6 +478,7 @@ export function App() {
                     </span>
                   </div>
                   <SecuritySummary files={diff.files} {...securityProps} />
+                  <ChecksSummary {...checksProps} />
                   <FrontendSummary files={diff.files} onJump={jumpTo} />
                   <section className="overview-files">
                     <h3>Files</h3>
@@ -417,6 +486,7 @@ export function App() {
                       files={diff.files}
                       activePath={null}
                       commentCounts={commentCounts}
+                      problemCounts={problemCounts}
                       onSelect={selectFile}
                     />
                   </section>
@@ -430,6 +500,7 @@ export function App() {
         ) : (
           <>
             {diff && <SecuritySummary files={diff.files} {...securityProps} />}
+            {diff && <ChecksSummary {...checksProps} />}
             {diff && <FrontendSummary files={diff.files} onJump={jumpTo} />}
             {diff && diff.files.length > 0 && !comments.length && (
               <p className="tip">Tip: tap a line number to leave a comment on that line.</p>

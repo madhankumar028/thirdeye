@@ -26,6 +26,9 @@ Options:
                     review from your phone over your tailnet only.
                     "0.0.0.0": every interface — anyone who can reach the
                     port can read your diff.
+      --no-checks   Don't run the project's TypeScript and ESLint. By default
+                    thirdeye runs them (from node_modules, never downloaded) on
+                    the base and the working tree, and shows only new problems.
   -v, --version     Print version
   -h, --help        Show this help
 `;
@@ -44,6 +47,7 @@ async function main(): Promise<void> {
       base: { type: 'string', short: 'b' },
       port: { type: 'string', short: 'p' },
       host: { type: 'string' },
+      'no-checks': { type: 'boolean' },
       version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -73,7 +77,12 @@ async function main(): Promise<void> {
     throw new Error(`Invalid port: ${values.port}`);
   }
 
-  const server = createThirdeyeServer({ cwd, base: values.base, uiDir: join(here, 'ui') });
+  const server = createThirdeyeServer({
+    cwd,
+    base: values.base,
+    uiDir: join(here, 'ui'),
+    checks: !values['no-checks'],
+  });
 
   // Try successive ports when the default is busy; an explicit --port must be free.
   for (let attempt = 0; ; attempt++) {

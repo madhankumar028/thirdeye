@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import { hostname } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
+import { runChecks } from './checks.js';
 import { getDiff, GitError } from './git.js';
+import type { ChecksResult, DiffResponse } from './types.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -46,6 +49,14 @@ export interface ServerOptions {
   cwd: string;
   base?: string;
   uiDir: string;
+  /** Run the project's TypeScript and ESLint on the change (default true). */
+  checks?: boolean;
+}
+
+/** Identifies a diff's content, so checks re-run only when the change does. */
+function fingerprint(d: DiffResponse): string {
+  const shape = d.files.map((f) => [f.oldPath, f.newPath, f.hunks]);
+  return createHash('sha1').update(d.baseCommit).update(JSON.stringify(shape)).digest('hex');
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -92,6 +103,42 @@ async function serveStatic(uiDir: string, urlPath: string, res: ServerResponse):
 }
 
 export function createThirdeyeServer(opts: ServerOptions): Server {
+  // Checks run against the diff the UI last loaded, and are cached until it changes.
+  let lastDiff: DiffResponse | null = null;
+  let checks: { key: string; result: ChecksResult } | null = null;
+
+  const currentChecks = async (): Promise<ChecksResult> => {
+    if (opts.checks === false) return { status: 'disabled' };
+    const diff = lastDiff ?? (lastDiff = await getDiff(opts.cwd, opts.base));
+    const key = fingerprint(diff);
+    if (checks?.key === key) return checks.result;
+    const startedAt = new Date().toISOString();
+    const entry = { key, result: { status: 'running', startedAt } as ChecksResult };
+    checks = entry;
+    runChecks(diff.repoRoot, diff.baseCommit || null, diff.files).then(
+      (result) => {
+        entry.result = result;
+      },
+      (err: unknown) => {
+        const detail = err instanceof Error ? err.message : String(err);
+        entry.result = {
+          status: 'done',
+          startedAt,
+          finishedAt: new Date().toISOString(),
+          tools: (['typescript', 'eslint'] as const).map((tool) => ({
+            tool,
+            status: 'failed' as const,
+            detail,
+            durationMs: 0,
+            newCount: 0,
+          })),
+          problems: [],
+        };
+      },
+    );
+    return entry.result;
+  };
+
   return createServer((req: IncomingMessage, res: ServerResponse) => {
     if (!isAllowedHost(req.headers.host)) {
       res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
@@ -108,7 +155,20 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
     }
     if (url.pathname === '/api/diff') {
       getDiff(opts.cwd, opts.base).then(
-        (diff) => sendJson(res, 200, diff),
+        (diff) => {
+          lastDiff = diff;
+          sendJson(res, 200, diff);
+        },
+        (err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          sendJson(res, err instanceof GitError ? 400 : 500, { error: message });
+        },
+      );
+      return;
+    }
+    if (url.pathname === '/api/checks') {
+      currentChecks().then(
+        (result) => sendJson(res, 200, result),
         (err: unknown) => {
           const message = err instanceof Error ? err.message : String(err);
           sendJson(res, err instanceof GitError ? 400 : 500, { error: message });

@@ -4,6 +4,8 @@ interface Props {
   files: FileDiff[];
   activePath: string | null;
   commentCounts: Map<string, number>;
+  /** New type and lint problems per file: [total, errors]. */
+  problemCounts?: Map<string, [number, number]>;
   onSelect: (path: string) => void;
 }
 
@@ -19,7 +21,7 @@ function splitPath(path: string): [string, string] {
   return i < 0 ? ['', path] : [path.slice(0, i), path.slice(i + 1)];
 }
 
-export function FileList({ files, activePath, commentCounts, onSelect }: Props) {
+export function FileList({ files, activePath, commentCounts, problemCounts, onSelect }: Props) {
   return (
     <ul className="file-list">
       {files.map((f) => {
@@ -28,6 +30,7 @@ export function FileList({ files, activePath, commentCounts, onSelect }: Props) 
         const reactCount = f.frontend?.components.length ?? 0;
         const secCount = f.security?.length ?? 0;
         const secHigh = f.security?.some((x) => x.severity === 'high');
+        const [probCount, probErrors] = problemCounts?.get(f.path) ?? [0, 0];
         return (
           <li key={f.path}>
             <button
@@ -47,6 +50,14 @@ export function FileList({ files, activePath, commentCounts, onSelect }: Props) 
                 {secCount > 0 && (
                   <span className={`sec-count ${secHigh ? 'high' : ''}`} title={`${secCount} security finding(s)`}>
                     ⚠ {secCount}
+                  </span>
+                )}
+                {probCount > 0 && (
+                  <span
+                    className={`chk-count ${probErrors ? 'error' : ''}`}
+                    title={`${probCount} new type/lint problem(s)`}
+                  >
+                    ✕ {probCount}
                   </span>
                 )}
                 {reactCount > 0 && (

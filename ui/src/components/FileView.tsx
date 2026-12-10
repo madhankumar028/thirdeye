@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
-import type { DiffLine, FileDiff, Hunk } from '../../../src/types';
+import type { CheckProblem, DiffLine, FileDiff, Hunk } from '../../../src/types';
+import { FileChecksPanel, type CommentOnProblem, type HasProblemComment } from './ChecksPanel';
 import { anchorKey, anchorOf, type ReviewComment, type Side } from '../comments';
 import { CommentThread, Composer } from './CommentThread';
 import { FileFrontendPanel, type JumpTo } from './FrontendPanel';
@@ -26,6 +27,10 @@ interface Props extends CommentHandlers {
   onJump: JumpTo;
   onCommentFinding: CommentOnFinding;
   hasFindingComment: HasFindingComment;
+  /** New type and lint problems in this file. */
+  problems: CheckProblem[];
+  onCommentProblem: CommentOnProblem;
+  hasProblemComment: HasProblemComment;
 }
 
 const STATUS_LABEL: Record<FileDiff['status'], string> = {
@@ -115,9 +120,17 @@ export function FileView(props: Props) {
   // New-side line → most severe finding on it, for the row marker.
   const findingAt = new Map<number, string>();
   for (const f of file.security ?? []) if (!findingAt.has(f.line)) findingAt.set(f.line, f.severity);
+  const problemAt = new Map<number, string>();
+  for (const p of props.problems) {
+    if (problemAt.get(p.line) !== 'error') problemAt.set(p.line, p.severity);
+  }
   const markClass = (l?: DiffLine) => {
-    const sev = l?.newNo !== undefined && l.type !== 'del' ? findingAt.get(l.newNo) : undefined;
-    return sev ? ` has-finding sev-${sev}` : '';
+    const n = l?.newNo !== undefined && l.type !== 'del' ? l.newNo : undefined;
+    if (n === undefined) return '';
+    const sev = findingAt.get(n);
+    if (sev) return ` has-finding sev-${sev}`;
+    const prob = problemAt.get(n);
+    return prob ? ` has-problem chk-${prob}` : '';
   };
 
   const lineButton = (line: DiffLine, num: number | undefined, label: string) => {
@@ -289,6 +302,14 @@ export function FileView(props: Props) {
           onJump={props.onJump}
           onComment={props.onCommentFinding}
           hasComment={props.hasFindingComment}
+        />
+      )}
+      {!collapsed && props.problems.length > 0 && (
+        <FileChecksPanel
+          problems={props.problems}
+          onJump={props.onJump}
+          onComment={props.onCommentProblem}
+          hasComment={props.hasProblemComment}
         />
       )}
       {!collapsed && file.frontend && (

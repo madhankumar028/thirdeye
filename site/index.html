@@ -178,9 +178,9 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;
         <div class="feat"><div class="ic" aria-hidden="true">⚛</div><h3>React changes</h3><p>Components added, removed or modified, with props added and removed. Covers function, arrow, <code>memo</code>, <code>forwardRef</code> and class components.</p></div>
         <div class="feat"><div class="ic" aria-hidden="true">🎨</div><h3>Tailwind-aware class diffs</h3><p>Per element: classes added, removed and replaced (<code>md:p-4 → md:p-6</code>), new conflicts like <code>p-2 p-4</code>, and arbitrary values. Reads <code>cn()</code>, <code>clsx()</code>, <code>cva()</code> and <code>tv()</code> variants.</p></div>
         <div class="feat"><div class="ic" aria-hidden="true">⚠</div><h3>OWASP security flags</h3><p>Rule-based checks on added lines: XSS sinks, <code>eval</code>, SQL and command injection, open redirects, secrets in public env vars, weak crypto, disabled TLS and more. Secrets are masked.</p></div>
+        <div class="feat"><div class="ic" aria-hidden="true">✕</div><h3>New type and lint errors</h3><p>Runs your project's own <code>tsc</code> and ESLint on the base and on the change, and shows only what the change broke, including callers in files the agent never touched.</p></div>
         <div class="feat"><div class="ic" aria-hidden="true">📱</div><h3>Review from your phone</h3><p>One file per page, swipe between files, a bottom bar for navigation and tap targets sized for thumbs. Reach it from anywhere with <code>--host tailscale</code>.</p></div>
-        <div class="feat"><div class="ic" aria-hidden="true">💬</div><h3>Line comments, kept locally</h3><p>Comment on any added, removed or unchanged line. Comments are saved in your browser per repo and base, so a reload loses nothing.</p></div>
-        <div class="feat"><div class="ic" aria-hidden="true">↩</div><h3>Agent prompt export</h3><p>One click turns your review into a prompt your agent can act on. Security findings can become comments with one tap.</p></div>
+        <div class="feat"><div class="ic" aria-hidden="true">💬</div><h3>Comments back to your agent</h3><p>Comment on any line; comments are kept in your browser per repo. One click turns them into a prompt for your agent, and any finding or type error becomes a comment with one tap.</p></div>
       </div>
       <div class="showcase" style="margin-top:28px">
         <figure>
@@ -233,6 +233,7 @@ thirdeye --base main</pre></div>
               <tr><td><code>-b, --base &lt;ref&gt;</code></td><td>Compare against the merge-base with a branch or commit. Without it, shows uncommitted changes, including untracked files.</td></tr>
               <tr><td><code>-p, --port &lt;n&gt;</code></td><td>Port to listen on. Default 4317; if it's busy, the next free port is used.</td></tr>
               <tr><td><code>--host &lt;addr&gt;</code></td><td>Address to bind. Default <code>127.0.0.1</code>. Use <code>tailscale</code> for your tailnet address, or <code>0.0.0.0</code> for every network (not recommended).</td></tr>
+              <tr><td><code>--no-checks</code></td><td>Don't run the project's TypeScript and ESLint. By default they run from your <code>node_modules</code> (never downloaded) and only new problems are shown.</td></tr>
               <tr><td><code>-v, --version</code></td><td>Print the version.</td></tr>
               <tr><td><code>-h, --help</code></td><td>Show help.</td></tr>
             </tbody>
@@ -257,6 +258,7 @@ thirdeye --base main</pre></div>
         <ul class="ticks">
           <li>Runs entirely locally. It reads <code>git diff</code> and your files; nothing is uploaded.</li>
           <li>No AI model in the loop. Checks are deterministic static analysis, so the same diff gives the same result.</li>
+          <li>Type and lint checks use the TypeScript and ESLint already in your project. ESLint is skipped when the change edits its config, so unreviewed config code never runs.</li>
           <li>Listens on <code>127.0.0.1</code> by default, and only answers read-only GET requests.</li>
         </ul>
         <ul class="ticks">
@@ -274,7 +276,7 @@ thirdeye --base main</pre></div>
       <p class="sub">thirdeye stays focused on one job: helping a person review code an agent wrote.</p>
       <div class="road">
         <div class="col"><h3>Core <span class="tag done">Done</span></h3><ul><li>CLI and local server</li><li>Unified and split diffs</li><li>Line comments</li><li>Agent prompt export</li></ul></div>
-        <div class="col"><h3>Frontend <span class="tag done">Done</span></h3><ul><li>React components and props</li><li>Tailwind class diffs, cva and tv</li><li>OWASP security flags</li></ul></div>
+        <div class="col"><h3>Frontend <span class="tag done">Done</span></h3><ul><li>React components and props</li><li>Tailwind class diffs, cva and tv</li><li>OWASP security flags</li><li>New type and lint errors</li></ul></div>
         <div class="col"><h3>Mobile <span class="tag done">Done</span></h3><ul><li>Phone layout and swipe</li><li>Bottom bar</li><li>Tailscale serving</li></ul></div>
         <div class="col"><h3>Later <span class="tag">Planned</span></h3><ul><li>Bundle-size delta</li><li>Design-token drift</li><li>GitHub PR URLs</li><li>Single binary</li></ul></div>
       </div>
@@ -286,6 +288,7 @@ thirdeye --base main</pre></div>
       <h2>FAQ</h2>
       <details><summary>Does thirdeye replace Cursor or Claude Code?</summary><p>No. Your agent writes the code; thirdeye is where you review it. It works with any agent that changes files in a git repo, and the exported prompt goes straight back to that agent.</p></details>
       <details><summary>Which files does it understand?</summary><p>Every text file gets a diff. React and Tailwind analysis covers <code>.jsx</code>, <code>.tsx</code>, <code>.js</code>, <code>.mjs</code> and <code>.cjs</code>. Security checks run on added lines in code files and on committed <code>.env</code> files.</p></details>
+      <details><summary>Does it find logic bugs?</summary><p>The ones your tools can find. thirdeye runs your project's TypeScript and ESLint and shows the errors a change introduced, like a call that no longer matches a function's new signature or a missing hook dependency. It doesn't use an AI model, so it won't judge whether business logic is right; that's what your review is for.</p></details>
       <details><summary>Where are my comments stored?</summary><p>In your browser's local storage, keyed by repository and base. They stay until you delete them from the export dialog.</p></details>
       <details><summary>Is the demo real?</summary><p>Yes. It's the actual thirdeye UI, loaded with a saved diff from a sample repo that has React, Tailwind and security changes. Comments you add there stay in your browser.</p></details>
       <details><summary>Why can't my phone open the URL?</summary><p>By default thirdeye only listens on <code>127.0.0.1</code>. Start it with <code>--host tailscale</code> and make sure your phone is signed in to the same tailnet.</p></details>
