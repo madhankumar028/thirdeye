@@ -1,6 +1,7 @@
 {
   "name": "@madhankumar028/thirdeye",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "A lightweight review workbench for humans reviewing AI-generated code.",
   "type": "module",
   "bin": {

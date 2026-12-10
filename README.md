@@ -184,3 +184,7 @@ open `site/index.html` in a browser or host the folder anywhere.
 `main` that touches it. One-time setup: Settings → Pages → Source: GitHub
 Actions. (Pages on a private repo needs a paid GitHub plan; on a free plan,
 make the repo public or host `site/` on Netlify, Vercel or Cloudflare Pages.)
+
+## License
+
+[MIT](LICENSE)
