@@ -61,7 +61,7 @@ Staff frontend engineer, 10+ years. Strong in React, TypeScript, Next.js and des
 
 ## Working rules
 
-- Type and lint checks are a quiet extra, not a selling point: they stay on in the app, but don't mention them on the website, in the README feature list or roadmap, or in marketing copy. Keep `--no-checks` in `--help` and the technical notes, since the feature runs project tools.
+- Type and lint checks are a quiet extra, not a selling point: they stay on in the app, but don't mention them on the website, in the README feature list or roadmap, or in marketing copy. Keep `--no-checks` in `thirdeye --help` (the feature runs project tools, so users must be able to find and disable it); it is documented nowhere else.
 - No AI model, ever: every check is deterministic. Logic bugs are covered only as far as tools find them (type and lint errors); don't add model-based checks.
 - Type and lint checks use only tools already in the project's `node_modules`; never install or download them (no `npx`), never write into the user's repo, and never run ESLint when the change edits its config.
 - Security flags are deterministic rules, not AI. Each rule needs unit tests with both flagged cases and safe look-alikes; prefer missing an issue over noisy false positives. Never show a full secret value anywhere in the UI or export.

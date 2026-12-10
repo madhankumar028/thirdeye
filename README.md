@@ -20,7 +20,6 @@ thirdeye [options] [path]
   -b, --base <ref>  Diff against the merge-base with <ref>, including uncommitted changes
   -p, --port <n>    Port (default 4317, or the next free one)
       --host <h>    Interface to bind (default 127.0.0.1; "tailscale" for your tailnet only)
-      --no-checks   Don't run the project's TypeScript and ESLint
   -v, --version
   -h, --help
 ```
@@ -110,14 +109,8 @@ reached on. Only use it on a network you trust.
   property it sets, for replacements and conflicts.
 - `src/security.ts`: the OWASP rules, run on added lines. Secrets are masked,
   and `dangerouslySetInnerHTML` is checked on the parsed code.
-- `src/checks.ts`: type and lint checks. It extracts the base commit with
-  `git archive` into a temp directory, links the project's `node_modules` in,
-  runs `tsc` and `eslint` there and on the working tree, and keeps only the new
-  problems. Nothing is written into your repository.
 - `src/server.ts`: a plain `node:http` server. `GET /api/diff` returns JSON
-  (shape in `src/types.ts`), `GET /api/checks` returns the type and lint
-  results for the last diff (running, then done; cached until the diff
-  changes), and every other path serves the built UI.
+  (shape in `src/types.ts`), and every other path serves the built UI.
 - `ui/`: the React UI, built with Vite into `dist/ui`.
 
 The only runtime dependency is `@babel/parser`. React is bundled into the UI
