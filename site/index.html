@@ -144,7 +144,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;
       <div>
         <span class="eyebrow">Review layer for AI-written code</span>
         <h1>See what the AI missed.</h1>
-        <p class="lede">thirdeye opens your agent's changes in a review workbench made for frontend code. It shows the diff, the React components and Tailwind classes that changed, and the security risks in new lines. Comment on any line, then hand the comments back to your agent as one prompt.</p>
+        <p class="lede">thirdeye opens your agent's changes in a review workbench made for frontend code. It shows the diff, the React components and Tailwind classes that changed, what it adds to your bundle, and the security risks in new lines. Comment on any line, then hand the comments back to your agent as one prompt.</p>
         <div class="ctas">
           <a class="btn primary" href="demo.html">Try the live demo</a>
           <a class="btn" href="#start">Get started</a>
@@ -179,8 +179,8 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;
         <div class="feat"><div class="ic" aria-hidden="true">🎨</div><h3>Tailwind-aware class diffs</h3><p>Per element: classes added, removed and replaced (<code>md:p-4 → md:p-6</code>), new conflicts like <code>p-2 p-4</code>, and arbitrary values. Reads <code>cn()</code>, <code>clsx()</code>, <code>cva()</code> and <code>tv()</code> variants.</p></div>
         <div class="feat"><div class="ic" aria-hidden="true">⚠</div><h3>OWASP security flags</h3><p>Rule-based checks on added lines: XSS sinks, <code>eval</code>, SQL and command injection, open redirects, secrets in public env vars, weak crypto, disabled TLS and more. Secrets are masked.</p></div>
         <div class="feat"><div class="ic" aria-hidden="true">📱</div><h3>Review from your phone</h3><p>One file per page, swipe between files, a bottom bar for navigation and tap targets sized for thumbs. Reach it from anywhere with <code>--host tailscale</code>.</p></div>
-        <div class="feat"><div class="ic" aria-hidden="true">💬</div><h3>Line comments, kept locally</h3><p>Comment on any added, removed or unchanged line. Comments are saved in your browser per repo and base, so a reload loses nothing.</p></div>
-        <div class="feat"><div class="ic" aria-hidden="true">↩</div><h3>Agent prompt export</h3><p>One click turns your review into a prompt your agent can act on. Security findings can become comments with one tap.</p></div>
+        <div class="feat"><div class="ic" aria-hidden="true">📦</div><h3>Bundle-size delta</h3><p>Every import the change adds is measured, minified and gzipped: <code>lodash +26 KB</code>, with a cheaper import when there is one. Add <code>--build</code> to compare your real build output.</p></div>
+        <div class="feat"><div class="ic" aria-hidden="true">💬</div><h3>Comments back to your agent</h3><p>Comment on any line; comments are kept in your browser per repo. One click turns them into a prompt your agent can act on, and a security finding becomes a comment with one tap.</p></div>
       </div>
       <div class="showcase" style="margin-top:28px">
         <figure>
@@ -233,6 +233,8 @@ thirdeye --base main</pre></div>
               <tr><td><code>-b, --base &lt;ref&gt;</code></td><td>Compare against the merge-base with a branch or commit. Without it, shows uncommitted changes, including untracked files.</td></tr>
               <tr><td><code>-p, --port &lt;n&gt;</code></td><td>Port to listen on. Default 4317; if it's busy, the next free port is used.</td></tr>
               <tr><td><code>--host &lt;addr&gt;</code></td><td>Address to bind. Default <code>127.0.0.1</code>. Use <code>tailscale</code> for your tailnet address, or <code>0.0.0.0</code> for every network (not recommended).</td></tr>
+              <tr><td><code>--build &lt;cmd&gt;</code></td><td>Also build the base and the change, in temporary copies of the repo, and compare output sizes. Runs <code>&lt;cmd&gt;</code> (e.g. <code>"npm run build"</code>) through your shell. Off by default.</td></tr>
+              <tr><td><code>--build-dir &lt;dir&gt;</code></td><td>Where the build writes. Default: the first of <code>.next/static</code>, <code>dist</code>, <code>build</code>, <code>out</code>.</td></tr>
               <tr><td><code>-v, --version</code></td><td>Print the version.</td></tr>
               <tr><td><code>-h, --help</code></td><td>Show help.</td></tr>
             </tbody>
@@ -261,6 +263,7 @@ thirdeye --base main</pre></div>
         </ul>
         <ul class="ticks">
           <li>Refuses requests for unknown host names, which blocks DNS rebinding attacks from web pages.</li>
+          <li>Never runs your build unless you pass <code>--build</code>, and then only in temporary copies, never in your checkout.</li>
           <li>There is no login. To use it from another device, prefer <code>--host tailscale</code> over exposing it on your network.</li>
           <li>Security findings are heuristics. They point you at lines to look at; they are not a full audit.</li>
         </ul>
@@ -274,9 +277,9 @@ thirdeye --base main</pre></div>
       <p class="sub">thirdeye stays focused on one job: helping a person review code an agent wrote.</p>
       <div class="road">
         <div class="col"><h3>Core <span class="tag done">Done</span></h3><ul><li>CLI and local server</li><li>Unified and split diffs</li><li>Line comments</li><li>Agent prompt export</li></ul></div>
-        <div class="col"><h3>Frontend <span class="tag done">Done</span></h3><ul><li>React components and props</li><li>Tailwind class diffs, cva and tv</li><li>OWASP security flags</li></ul></div>
+        <div class="col"><h3>Frontend <span class="tag done">Done</span></h3><ul><li>React components and props</li><li>Tailwind class diffs, cva and tv</li><li>OWASP security flags</li><li>Bundle-size delta</li></ul></div>
         <div class="col"><h3>Mobile <span class="tag done">Done</span></h3><ul><li>Phone layout and swipe</li><li>Bottom bar</li><li>Tailscale serving</li></ul></div>
-        <div class="col"><h3>Later <span class="tag">Planned</span></h3><ul><li>Bundle-size delta</li><li>Design-token drift</li><li>GitHub PR URLs</li><li>Single binary</li></ul></div>
+        <div class="col"><h3>Later <span class="tag">Planned</span></h3><ul><li>Design-token drift</li><li>GitHub PR URLs</li><li>Single binary</li></ul></div>
       </div>
     </div>
   </section>

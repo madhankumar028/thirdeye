@@ -127,6 +127,11 @@ async function addInsights(root: string, baseCommit: string | null, files: FileD
   );
 }
 
+/** A file's content at a commit, or null if it didn't exist there. */
+export function readBaseFile(root: string, commit: string, path: string): Promise<string | null> {
+  return git(root, ['cat-file', 'blob', `${commit}:${path}`]).catch(() => null);
+}
+
 export async function getDiff(cwd: string, base: string | undefined): Promise<DiffResponse> {
   const root = await repoRoot(cwd);
   const baseCommit = await resolveBase(root, base);

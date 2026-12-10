@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
-import type { CheckProblem, DiffLine, FileDiff, Hunk } from '../../../src/types';
+import type { CheckProblem, DiffLine, FileDiff, Hunk, ImportCost } from '../../../src/types';
+import { FileBundlePanel } from './BundlePanel';
 import { FileChecksPanel, type CommentOnProblem, type HasProblemComment } from './ChecksPanel';
 import { anchorKey, anchorOf, type ReviewComment, type Side } from '../comments';
 import { CommentThread, Composer } from './CommentThread';
@@ -31,6 +32,8 @@ interface Props extends CommentHandlers {
   problems: CheckProblem[];
   onCommentProblem: CommentOnProblem;
   hasProblemComment: HasProblemComment;
+  /** Import cost changes that involve this file. */
+  imports: ImportCost[];
 }
 
 const STATUS_LABEL: Record<FileDiff['status'], string> = {
@@ -310,6 +313,13 @@ export function FileView(props: Props) {
           onJump={props.onJump}
           onComment={props.onCommentProblem}
           hasComment={props.hasProblemComment}
+        />
+      )}
+      {!collapsed && props.imports.length > 0 && (
+        <FileBundlePanel
+          paths={[file.path, ...(file.oldPath ? [file.oldPath] : [])]}
+          imports={props.imports}
+          onJump={props.onJump}
         />
       )}
       {!collapsed && file.frontend && (

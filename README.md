@@ -20,6 +20,8 @@ thirdeye [options] [path]
   -b, --base <ref>  Diff against the merge-base with <ref>, including uncommitted changes
   -p, --port <n>    Port (default 4317, or the next free one)
       --host <h>    Interface to bind (default 127.0.0.1; "tailscale" for your tailnet only)
+      --build <cmd> Also build base and change (in temporary copies) and compare output sizes
+      --build-dir <dir>  Build output folder (default: .next/static, dist, build or out)
   -v, --version
   -h, --help
 ```
@@ -85,6 +87,19 @@ reached on. Only use it on a network you trust.
   **Comment** turns it into a review comment for the agent prompt. Secret
   values are masked. These are heuristics to focus a human review, not a full
   security audit.
+- **Bundle size**: every npm import the change adds, removes or changes is
+  bundled on its own with esbuild (minified, tree-shaken, gzipped, peer
+  dependencies left out) before and after, so you see what it costs:
+  "lodash { debounce } +26 KB". When a package offers a much smaller
+  per-function file, thirdeye measures it and says so ("Import lodash/debounce
+  instead: 1.6 KB"). `import()` is shown as lazy, and imports that other files
+  already use are flagged as probably free. This takes seconds and never runs
+  your build.
+- **Build comparison** (opt-in): `--build "npm run build"` builds the base and
+  the change in temporary copies of the repo (your checkout is never touched),
+  then compares the output: total JS and CSS gzipped, and each output file,
+  with build hashes stripped so files match up. This runs your build scripts,
+  which the change may have edited, so it is off unless you ask for it.
 - **Refresh**: re-runs `git diff` after your agent changes things.
 - **Export prompt**: gathers every comment, grouped by file and in line order,
   with the code each comment refers to, into a prompt you can copy.
@@ -109,12 +124,20 @@ reached on. Only use it on a network you trust.
   property it sets, for replacements and conflicts.
 - `src/security.ts`: the OWASP rules, run on added lines. Secrets are masked,
   and `dangerouslySetInnerHTML` is checked on the parsed code.
+- `src/bundle.ts`: import cost. Finds package imports in the old and new
+  version of each changed file and bundles each with esbuild.
+- `src/build-compare.ts`: the opt-in `--build` comparison.
+- `src/trees.ts`: temporary copies of the base commit (`git archive`) and of
+  the working tree, with `node_modules` linked in, so project tools never run
+  inside your checkout.
 - `src/server.ts`: a plain `node:http` server. `GET /api/diff` returns JSON
-  (shape in `src/types.ts`), and every other path serves the built UI.
+  (shape in `src/types.ts`); `/api/imports` and `/api/build` return results
+  that take longer, computed in the background for the current diff; every
+  other path serves the built UI.
 - `ui/`: the React UI, built with Vite into `dist/ui`.
 
-The only runtime dependency is `@babel/parser`. React is bundled into the UI
-at build time.
+Runtime dependencies are `@babel/parser` and `esbuild`. React is bundled into
+the UI at build time.
 
 ## Development
 
@@ -167,12 +190,17 @@ Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 - [x] Tailwind-aware class diff: replacements, breakpoint/state groups, conflicts, arbitrary values
 - [x] OWASP Top 10 risk flags on added lines, with one-tap "Comment"
 
+### Weekend 5: bundle size ✅
+
+- [x] Import cost for every import a change adds, removes or changes
+- [x] Smaller-subpath suggestions, measured (no hardcoded package list)
+- [x] Opt-in `--build` comparison of real build output, base vs change
+
 ### Later
 
-- [ ] Bundle-size delta per change
 - [ ] Design-token drift
 - [ ] GitHub PR URLs through `gh`
-- [ ] Single binary via `bun build --compile`
+- [ ] Single binary via `bun build --compile` (esbuild's native binary needs handling)
 
 ## Website
 

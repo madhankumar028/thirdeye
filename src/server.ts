@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import { hostname } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
+import { importCosts } from './bundle.js';
+import { compareBuilds } from './build-compare.js';
 import { runChecks } from './checks.js';
-import { getDiff, GitError } from './git.js';
-import type { ChecksResult, DiffResponse } from './types.js';
+import { getDiff, GitError, readBaseFile } from './git.js';
+import type { BuildResult, ChecksResult, DiffResponse, ImportsResult } from './types.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -51,6 +53,8 @@ export interface ServerOptions {
   uiDir: string;
   /** Run the project's TypeScript and ESLint on the change (default true). */
   checks?: boolean;
+  /** Opt-in build comparison: the command to build the project, and where it writes. */
+  build?: { command: string; outDir?: string };
 }
 
 /** Identifies a diff's content, so checks re-run only when the change does. */
@@ -103,40 +107,94 @@ async function serveStatic(uiDir: string, urlPath: string, res: ServerResponse):
 }
 
 export function createThirdeyeServer(opts: ServerOptions): Server {
-  // Checks run against the diff the UI last loaded, and are cached until it changes.
+  // Background results (checks, import costs, builds) are computed for the diff
+  // the UI last loaded, and cached until that diff changes.
   let lastDiff: DiffResponse | null = null;
-  let checks: { key: string; result: ChecksResult } | null = null;
+  const currentDiff = async () => lastDiff ?? (lastDiff = await getDiff(opts.cwd, opts.base));
 
-  const currentChecks = async (): Promise<ChecksResult> => {
-    if (opts.checks === false) return { status: 'disabled' };
-    const diff = lastDiff ?? (lastDiff = await getDiff(opts.cwd, opts.base));
-    const key = fingerprint(diff);
-    if (checks?.key === key) return checks.result;
-    const startedAt = new Date().toISOString();
-    const entry = { key, result: { status: 'running', startedAt } as ChecksResult };
-    checks = entry;
-    runChecks(diff.repoRoot, diff.baseCommit || null, diff.files).then(
-      (result) => {
-        entry.result = result;
-      },
-      (err: unknown) => {
-        const detail = err instanceof Error ? err.message : String(err);
-        entry.result = {
-          status: 'done',
-          startedAt,
-          finishedAt: new Date().toISOString(),
-          tools: (['typescript', 'eslint'] as const).map((tool) => ({
-            tool,
-            status: 'failed' as const,
-            detail,
-            durationMs: 0,
-            newCount: 0,
-          })),
-          problems: [],
-        };
-      },
-    );
-    return entry.result;
+  function job<T>(start: (diff: DiffResponse) => { pending: T; work: Promise<T>; fallback: (err: string) => T }) {
+    let entry: { key: string; result: T } | null = null;
+    return async (): Promise<T> => {
+      const diff = await currentDiff();
+      const key = fingerprint(diff);
+      if (entry?.key === key) return entry.result;
+      const { pending, work, fallback } = start(diff);
+      const mine = { key, result: pending };
+      entry = mine;
+      work.then(
+        (r) => {
+          mine.result = r;
+        },
+        (err: unknown) => {
+          mine.result = fallback(err instanceof Error ? err.message : String(err));
+        },
+      );
+      return mine.result;
+    };
+  }
+
+  const now = () => new Date().toISOString();
+
+  const checksJob = job<ChecksResult>((diff) => {
+    const startedAt = now();
+    return {
+      pending: { status: 'running', startedAt },
+      work: runChecks(diff.repoRoot, diff.baseCommit || null, diff.files),
+      fallback: (detail) => ({
+        status: 'done',
+        startedAt,
+        finishedAt: now(),
+        tools: (['typescript', 'eslint'] as const).map((tool) => ({
+          tool,
+          status: 'failed' as const,
+          detail,
+          durationMs: 0,
+          newCount: 0,
+        })),
+        problems: [],
+      }),
+    };
+  });
+
+  const importsJob = job<ImportsResult>((diff) => {
+    const startedAt = now();
+    const root = diff.repoRoot;
+    return {
+      pending: { status: 'running', startedAt },
+      work: importCosts(
+        root,
+        diff.files,
+        (p) => (diff.baseCommit ? readBaseFile(root, diff.baseCommit, p) : Promise.resolve(null)),
+        (p) => readFile(join(root, p), 'utf8').catch(() => null),
+      ).then((imports) => ({ status: 'done' as const, startedAt, finishedAt: now(), imports })),
+      fallback: (error) => ({ status: 'done', startedAt, finishedAt: now(), imports: [], error }),
+    };
+  });
+
+  const buildJob = job<BuildResult>((diff) => {
+    const startedAt = now();
+    const { command, outDir } = opts.build!;
+    return {
+      pending: { status: 'running', startedAt, command },
+      work: compareBuilds(diff.repoRoot, diff.baseCommit || null, command, outDir).then((build) => ({
+        status: 'done' as const,
+        startedAt,
+        finishedAt: now(),
+        build,
+      })),
+      fallback: (detail) => ({
+        status: 'done',
+        startedAt,
+        finishedAt: now(),
+        build: { status: 'failed', command, outDir: outDir ?? '', detail, durationMs: 0, totals: null, files: [] },
+      }),
+    };
+  });
+
+  const api: Record<string, () => Promise<unknown>> = {
+    '/api/checks': () => (opts.checks === false ? Promise.resolve({ status: 'disabled' }) : checksJob()),
+    '/api/imports': importsJob,
+    '/api/build': () => (opts.build ? buildJob() : Promise.resolve({ status: 'disabled' })),
   };
 
   return createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -166,8 +224,9 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
       );
       return;
     }
-    if (url.pathname === '/api/checks') {
-      currentChecks().then(
+    const handler = api[url.pathname];
+    if (handler) {
+      handler().then(
         (result) => sendJson(res, 200, result),
         (err: unknown) => {
           const message = err instanceof Error ? err.message : String(err);

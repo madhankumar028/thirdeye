@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { BaseTree, findUp } from './trees.js';
 import type { CheckProblem, CheckTool, ChecksResult, FileDiff, ToolRun } from './types.js';
 
 /**
@@ -181,24 +182,7 @@ function runNode(script: string, args: string[], cwd: string): Promise<Exec> {
   });
 }
 
-function runGit(cwd: string, args: string[]): Promise<void> {
-  return new Promise((ok, fail) =>
-    execFile('git', args, { cwd, maxBuffer: MAX_BUFFER }, (err) => (err ? fail(err) : ok())),
-  );
-}
 
-/** Walk up from `dir` to `root` (inclusive) and return the first `rel` that exists. */
-function findUp(dir: string, root: string, rel: string): string | null {
-  let d = dir;
-  for (;;) {
-    const p = join(d, rel);
-    if (existsSync(p)) return p;
-    if (d === root || !d.startsWith(root)) return null;
-    const up = dirname(d);
-    if (up === d) return null;
-    d = up;
-  }
-}
 
 const firstLine = (s: string) =>
   s
@@ -206,58 +190,6 @@ const firstLine = (s: string) =>
     .map((l) => l.trim())
     .find(Boolean) ?? '';
 
-/**
- * The base commit's files, extracted to a temp dir, with the project's
- * node_modules linked in so the same tool versions and plugins resolve.
- * Nothing in the user's repository is touched.
- */
-class BaseTree {
-  private dir: Promise<string> | null = null;
-  private tmp: string | null = null;
-  constructor(
-    private root: string,
-    private commit: string,
-  ) {}
-
-  get(): Promise<string> {
-    this.dir ??= this.extract();
-    return this.dir;
-  }
-
-  private async extract(): Promise<string> {
-    this.tmp = await mkdtemp(join(tmpdir(), 'thirdeye-base-'));
-    const tree = join(this.tmp, 'tree');
-    await mkdir(tree);
-    const tar = join(this.tmp, 'base.tar');
-    await runGit(this.root, ['archive', '--format=tar', '-o', tar, this.commit]);
-    await new Promise<void>((ok, fail) =>
-      execFile('tar', ['-xf', tar, '-C', tree], { maxBuffer: MAX_BUFFER }, (err) => (err ? fail(err) : ok())),
-    );
-    return tree;
-  }
-
-  /** Link node_modules from the real repo into the tree at every level from `dir` up to the root. */
-  async linkModules(dir: string): Promise<void> {
-    const tree = await this.get();
-    let d = dir;
-    for (;;) {
-      const real = join(d, 'node_modules');
-      const rel = relative(this.root, d);
-      const target = join(tree, rel, 'node_modules');
-      if (existsSync(real) && existsSync(join(tree, rel)) && !existsSync(target)) {
-        await symlink(real, target, process.platform === 'win32' ? 'junction' : 'dir').catch(() => {});
-      }
-      if (d === this.root) break;
-      const up = dirname(d);
-      if (up === d || !up.startsWith(this.root)) break;
-      d = up;
-    }
-  }
-
-  async dispose(): Promise<void> {
-    if (this.tmp) await rm(this.tmp, { recursive: true, force: true }).catch(() => {});
-  }
-}
 
 /** Nearest tsconfig.json to each changed TypeScript file. */
 function tsProjects(root: string, files: FileDiff[]): string[] {

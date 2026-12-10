@@ -127,6 +127,73 @@ export type ChecksResult =
   | { status: 'running'; startedAt: string }
   | { status: 'done'; startedAt: string; finishedAt: string; tools: ToolRun[]; problems: CheckProblem[] };
 
+/** Minified and gzipped size in bytes. */
+export interface Size {
+  min: number;
+  gzip: number;
+}
+
+/** Where a changed file imports a module. */
+export interface ImportSite {
+  file: string;
+  line: number;
+  side: 'old' | 'new';
+}
+
+/**
+ * The cost of one module the change imports differently: what the changed
+ * files pull in from it before and after, each bundled on its own.
+ */
+export interface ImportCost {
+  /** The import path, e.g. "lodash", "date-fns/locale" or "@scope/pkg". */
+  specifier: string;
+  status: 'added' | 'removed' | 'changed';
+  /** Only loaded through import(), so not part of the initial bundle. */
+  lazy: boolean;
+  namesBefore: string[];
+  namesAfter: string[];
+  before: Size | null;
+  after: Size | null;
+  /** after.gzip - before.gzip, in bytes. */
+  delta: number;
+  sites: ImportSite[];
+  /** Unchanged files that also import this module; then it is probably in the bundle already. */
+  usedElsewhere: number;
+  /** A cheaper way to import the same thing, e.g. a per-function subpath. */
+  hint?: string;
+  /** Why it couldn't be measured, e.g. a Node-only package. */
+  error?: string;
+}
+
+/** One output file (or group of hashed chunks with the same name) in a build comparison. */
+export interface BuildFile {
+  name: string;
+  /** How many output files were grouped under this name. */
+  count: number;
+  before: Size | null;
+  after: Size | null;
+}
+
+export interface BuildCompare {
+  status: 'ok' | 'failed';
+  command: string;
+  outDir: string;
+  /** What went wrong, or the tail of the build log. */
+  detail: string;
+  durationMs: number;
+  totals: { js: [Size, Size]; css: [Size, Size] } | null;
+  files: BuildFile[];
+}
+
+export type ImportsResult =
+  | { status: 'running'; startedAt: string }
+  | { status: 'done'; startedAt: string; finishedAt: string; imports: ImportCost[]; error?: string };
+
+export type BuildResult =
+  | { status: 'disabled' }
+  | { status: 'running'; startedAt: string; command: string }
+  | { status: 'done'; startedAt: string; finishedAt: string; build: BuildCompare };
+
 export interface DiffResponse {
   repoName: string;
   repoRoot: string;

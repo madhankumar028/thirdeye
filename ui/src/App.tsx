@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CheckProblem, ChecksResult, DiffResponse, FileDiff, SecurityFinding } from '../../src/types';
-import { fetchChecks, fetchDiff } from './api';
+import type { CheckProblem, DiffResponse, FileDiff, ImportCost, SecurityFinding } from '../../src/types';
+import { fetchBuild, fetchChecks, fetchDiff, fetchImports } from './api';
+import { usePolled } from './hooks/usePolled';
+import { BundleSummary } from './components/BundlePanel';
 import { ChecksSummary, problemCommentBody } from './components/ChecksPanel';
 import {
   anchorKey,
@@ -87,29 +89,21 @@ export function App() {
     void load();
   }, [load]);
 
-  // Type and lint checks take a while: poll until the server has them for this diff.
-  const [checks, setChecks] = useState<ChecksResult | null>(null);
+  // Background results for this diff: type/lint checks, import costs, and the opt-in build comparison.
   const diffStamp = diff?.generatedAt;
-  useEffect(() => {
-    if (!diffStamp) return;
-    let stop = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = async () => {
-      try {
-        const result = await fetchChecks();
-        if (stop) return;
-        setChecks(result);
-        if (result.status === 'running') timer = setTimeout(() => void poll(), 1500);
-      } catch {
-        if (!stop) setChecks(null); // checks are extra; the diff still works without them
+  const checks = usePolled(fetchChecks, diffStamp);
+  const imports = usePolled(fetchImports, diffStamp);
+  const build = usePolled(fetchBuild, diffStamp, 3000);
+
+  const importsByPath = useMemo(() => {
+    const map = new Map<string, ImportCost[]>();
+    if (imports?.status === 'done') {
+      for (const c of imports.imports) {
+        for (const file of new Set(c.sites.map((s) => s.file))) map.set(file, [...(map.get(file) ?? []), c]);
       }
-    };
-    void poll();
-    return () => {
-      stop = true;
-      clearTimeout(timer);
-    };
-  }, [diffStamp]);
+    }
+    return map;
+  }, [imports]);
 
   const problemsByPath = useMemo(() => {
     const map = new Map<string, CheckProblem[]>();
@@ -346,6 +340,7 @@ export function App() {
       onCommentFinding={commentOnFinding}
       hasFindingComment={hasFindingComment}
       problems={problemsByPath.get(f.path) ?? []}
+      imports={importsByPath.get(f.path) ?? (f.oldPath ? importsByPath.get(f.oldPath) : undefined) ?? []}
       onCommentProblem={commentOnProblem}
       hasProblemComment={hasProblemComment}
       {...handlers}
@@ -478,6 +473,7 @@ export function App() {
                     </span>
                   </div>
                   <SecuritySummary files={diff.files} {...securityProps} />
+                  <BundleSummary imports={imports} build={build} onJump={jumpTo} />
                   <ChecksSummary {...checksProps} />
                   <FrontendSummary files={diff.files} onJump={jumpTo} />
                   <section className="overview-files">
@@ -500,6 +496,7 @@ export function App() {
         ) : (
           <>
             {diff && <SecuritySummary files={diff.files} {...securityProps} />}
+            {diff && <BundleSummary imports={imports} build={build} onJump={jumpTo} />}
             {diff && <ChecksSummary {...checksProps} />}
             {diff && <FrontendSummary files={diff.files} onJump={jumpTo} />}
             {diff && diff.files.length > 0 && !comments.length && (

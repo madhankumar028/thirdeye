@@ -26,6 +26,12 @@ Options:
                     review from your phone over your tailnet only.
                     "0.0.0.0": every interface — anyone who can reach the
                     port can read your diff.
+      --build <cmd> Also build the project on the base and on the change, in
+                    temporary copies, and compare output sizes. Runs <cmd>
+                    (e.g. "npm run build") through your shell; off by default.
+      --build-dir <dir>
+                    Where the build writes (default: first of .next/static,
+                    dist, build, out).
       --no-checks   Don't run the project's TypeScript and ESLint. By default
                     thirdeye runs them (from node_modules, never downloaded) on
                     the base and the working tree, and shows only new problems.
@@ -48,6 +54,8 @@ async function main(): Promise<void> {
       port: { type: 'string', short: 'p' },
       host: { type: 'string' },
       'no-checks': { type: 'boolean' },
+      build: { type: 'string' },
+      'build-dir': { type: 'string' },
       version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -63,6 +71,7 @@ async function main(): Promise<void> {
   }
   if (positionals.length > 1) throw new Error('Expected at most one path argument.');
 
+  if (values['build-dir'] && !values.build) throw new Error('--build-dir needs --build "<command>".');
   const cwd = await repoRoot(resolve(positionals[0] ?? '.'));
   let host = values.host ?? '127.0.0.1';
   const viaTailscale = host === 'tailscale';
@@ -82,6 +91,7 @@ async function main(): Promise<void> {
     base: values.base,
     uiDir: join(here, 'ui'),
     checks: !values['no-checks'],
+    build: values.build ? { command: values.build, outDir: values['build-dir'] } : undefined,
   });
 
   // Try successive ports when the default is busy; an explicit --port must be free.
@@ -110,6 +120,7 @@ async function main(): Promise<void> {
   const everywhere = host === '0.0.0.0' || host === '::';
   console.log(`thirdeye: reviewing ${cwd}`);
   console.log(`  diff:   ${values.base ? `merge-base with ${values.base} → working tree` : 'HEAD → working tree'}`);
+  if (values.build) console.log(`  build:  "${values.build}" on base and change (in temporary copies)`);
   console.log(`  open:   http://${everywhere ? 'localhost' : host}:${actualPort}/`);
   if (viaTailscale) {
     console.log('  Tailscale only: open that URL on any device in your tailnet.');

@@ -34,8 +34,8 @@ Possible later: "send comments to agent" export, which turns inline comments int
 - npm: `thirdeye` returns 404, but `third-eye` exists and npm blocks names that differ only by punctuation. Package name is **`@madhankumar028/thirdeye`**; the bin is still `thirdeye`. Domain availability not checked.
 - Repo: `madhankumar028/thirdeye`, default branch `main`.
 - Weekends 1, 2 and 3 are built and tested (see README), plus a Weekend 4: Tailwind-aware class diff (replacements, variant groups, conflicts, arbitrary values, cva()/tv()) and OWASP Top 10 risk flags on added lines. Weekend 5 adds type and lint checks: the project's own `tsc` and ESLint run on base and change, and only new problems are shown. Weekend 3 is not yet tested on a real phone over Tailscale; that needs the owner's devices. The "send comments to agent" export was pulled forward from Later into Weekend 1. Phones (under 768px) get one page at a time (overview, then one file per page) with swipe, a bottom action bar and `--host tailscale`; tablets and desktops keep all files stacked.
-- Code map: `src/cli.ts` (bin), `src/git.ts` (runs git), `src/diff-parser.ts` (unified diff → files/hunks), `src/frontend.ts` (React components, props and class diffs via `@babel/parser`), `src/tailwind.ts` (class → variant + property group), `src/security.ts` (OWASP rules on added lines; secrets masked), `src/network.ts` (Tailscale address detection), `src/checks.ts` (runs the project's tsc/ESLint on a `git archive` copy of the base and on the working tree, reports only new problems), `src/server.ts` (node:http, `/api/diff`, `/api/checks` + static UI; refuses Host headers that don't name this machine, against DNS rebinding), `src/types.ts` (shared with UI), `ui/` (React + Vite, builds to `dist/ui`; `ui/src/hooks/useSwipe.ts` for phone paging).
-- Runtime dependencies: only `@babel/parser` (React is bundled at build time). Keep it that way unless there is a reason; ask first.
+- Code map: `src/cli.ts` (bin), `src/git.ts` (runs git), `src/diff-parser.ts` (unified diff → files/hunks), `src/frontend.ts` (React components, props and class diffs via `@babel/parser`), `src/tailwind.ts` (class → variant + property group), `src/security.ts` (OWASP rules on added lines; secrets masked), `src/network.ts` (Tailscale address detection), `src/bundle.ts` (import cost via esbuild), `src/build-compare.ts` (opt-in `--build`), `src/trees.ts` (temp copies of base/working tree with node_modules linked), `src/checks.ts` (runs the project's tsc/ESLint on a `git archive` copy of the base and on the working tree, reports only new problems), `src/server.ts` (node:http, `/api/diff`, `/api/checks` + static UI; refuses Host headers that don't name this machine, against DNS rebinding), `src/types.ts` (shared with UI), `ui/` (React + Vite, builds to `dist/ui`; `ui/src/hooks/useSwipe.ts` for phone paging).
+- Runtime dependencies: `@babel/parser` and `esbuild` (added for bundle size, approved by the owner; React is bundled at build time). Keep it that way unless there is a reason; ask first.
 - Checks: `npm run typecheck`, `npm test` (unit tests), and test against a small sample git repo in the browser at desktop and phone width before calling UI work done. Simulate phone swipes with real touch events (Chrome DevTools protocol `Input.dispatchTouchEvent`), not clicks.
 
 ## Roadmap
@@ -43,7 +43,8 @@ Possible later: "send comments to agent" export, which turns inline comments int
 1. **Weekend 1, core.** CLI starts a local server, reads the git diff (working tree, or branch vs base), shows split and unified views in React, supports inline comments.
 2. **Weekend 2, frontend angle.** Detect changed React components, show prop changes and Tailwind class diffs.
 3. **Weekend 3, mobile.** Responsive layout, swipe between files, bottom action bar, test over Tailscale.
-4. **Later.** Bundle-size delta, token drift, "send comments to agent" export, GitHub PR URL support through `gh`.
+4. **Weekend 5, bundle size (done).** Import cost per changed import via esbuild, measured subpath hints, and an opt-in `--build "<cmd>"` that builds base and change in temp copies and compares output.
+5. **Later.** Token drift, "send comments to agent" export, GitHub PR URL support through `gh`.
 
 ## Competitive notes (checked Dec 2026, so verify again)
 
@@ -61,6 +62,7 @@ Staff frontend engineer, 10+ years. Strong in React, TypeScript, Next.js and des
 
 ## Working rules
 
+- Never run the project's build or scripts unless the user opted in (`--build`), and then only in temp copies, never in their checkout.
 - Type and lint checks are a quiet extra, not a selling point: they stay on in the app, but don't mention them on the website, in the README feature list or roadmap, or in marketing copy. Keep `--no-checks` in `thirdeye --help` (the feature runs project tools, so users must be able to find and disable it); it is documented nowhere else.
 - No AI model, ever: every check is deterministic. Logic bugs are covered only as far as tools find them (type and lint errors); don't add model-based checks.
 - Type and lint checks use only tools already in the project's `node_modules`; never install or download them (no `npx`), never write into the user's repo, and never run ESLint when the change edits its config.
