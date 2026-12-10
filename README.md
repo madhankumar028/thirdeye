@@ -179,3 +179,8 @@ Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 `site/` holds the landing page (`index.html`) and a self-contained live demo
 (`demo.html`, the real UI loaded with a saved diff). Both are static files:
 open `site/index.html` in a browser or host the folder anywhere.
+
+`.github/workflows/pages.yml` deploys `site/` to GitHub Pages on every push to
+`main` that touches it. One-time setup: Settings → Pages → Source: GitHub
+Actions. (Pages on a private repo needs a paid GitHub plan; on a free plan,
+make the repo public or host `site/` on Netlify, Vercel or Cloudflare Pages.)
