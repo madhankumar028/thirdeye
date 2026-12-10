@@ -86,17 +86,6 @@ reached on. Only use it on a network you trust.
   **Comment** turns it into a review comment for the agent prompt. Secret
   values are masked. These are heuristics to focus a human review, not a full
   security audit.
-- **Type and lint checks**: runs the project's own TypeScript (`tsc --noEmit`
-  with the nearest `tsconfig.json`) and ESLint (your config) on the base and
-  on the change, and lists only the problems the change introduced, including
-  breakage in files the agent didn't touch (a changed function signature that
-  breaks a caller). Problems are matched by rule and message, not line number,
-  so code that only moved isn't reported. The tools come from the project's
-  `node_modules`; thirdeye never installs or downloads them, and skips a tool
-  that isn't there. ESLint is skipped when the change edits the ESLint config,
-  since ESLint executes that file and you haven't reviewed it yet. Results load
-  after the diff, and **Comment** adds a problem to the agent prompt.
-  `--no-checks` turns this off.
 - **Refresh**: re-runs `git diff` after your agent changes things.
 - **Export prompt**: gathers every comment, grouped by file and in line order,
   with the code each comment refers to, into a prompt you can copy.
@@ -184,13 +173,6 @@ Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 - [x] `cva()`/`tv()` variants diffed per option
 - [x] Tailwind-aware class diff: replacements, breakpoint/state groups, conflicts, arbitrary values
 - [x] OWASP Top 10 risk flags on added lines, with one-tap "Comment"
-
-### Weekend 5: type and lint checks ✅
-
-- [x] New TypeScript errors, from the project's own `tsc`, base vs change
-- [x] New ESLint problems, from the project's own config
-- [x] Problems in untouched files that the change broke
-- [x] One-tap "Comment" into the agent prompt
 
 ### Later
 
