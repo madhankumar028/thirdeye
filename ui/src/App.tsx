@@ -3,6 +3,7 @@ import type { CheckProblem, DiffResponse, FileDiff, ImportCost, SecurityFinding 
 import { fetchBuild, fetchChecks, fetchDiff, fetchImports } from './api';
 import { usePolled } from './hooks/usePolled';
 import { BundleSummary } from './components/BundlePanel';
+import { PrBanner } from './components/PrBanner';
 import { ChecksSummary, problemCommentBody } from './components/ChecksPanel';
 import {
   anchorKey,
@@ -315,13 +316,16 @@ export function App() {
           They are still included in the exported prompt.
         </div>
       )}
+      {diff?.pr && <PrBanner pr={diff.pr} />}
       {diff && !diff.files.length && (
         <div className="empty-state">
           <h2>No changes</h2>
           <p>
-            {diff.base === 'working tree'
-              ? 'The working tree matches HEAD. Make some changes, or run thirdeye --base main.'
-              : `Nothing differs from ${diff.base}.`}
+            {diff.pr
+              ? `Pull request #${diff.pr.number} has no file changes.`
+              : diff.base === 'working tree'
+                ? 'The working tree matches HEAD. Make some changes, or run thirdeye --base main.'
+                : `Nothing differs from ${diff.base}.`}
           </p>
         </div>
       )}
@@ -383,9 +387,19 @@ export function App() {
           {diff && (
             <span className="repo">
               {diff.repoName}
-              <span className="base">
-                {diff.base === 'working tree' ? 'working tree' : `vs ${diff.base}`}
-              </span>
+              {diff.pr ? (
+                <a
+                  className="base pr-link"
+                  href={diff.pr.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`${diff.pr.title} (opens on GitHub)`}
+                >
+                  #{diff.pr.number}
+                </a>
+              ) : (
+                <span className="base">{diff.base === 'working tree' ? 'working tree' : `vs ${diff.base}`}</span>
+              )}
             </span>
           )}
         </div>

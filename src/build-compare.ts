@@ -116,6 +116,8 @@ export async function compareBuilds(
   baseCommit: string | null,
   command: string,
   outDir: string | undefined,
+  /** Build this commit as "the change" instead of the working tree (pull requests). */
+  headCommit: string | null = null,
 ): Promise<BuildCompare> {
   const started = Date.now();
   const result = (status: BuildCompare['status'], detail: string, rest: Partial<BuildCompare> = {}): BuildCompare => ({
@@ -131,7 +133,7 @@ export async function compareBuilds(
   if (!baseCommit) return result('failed', 'There is no base commit to build yet.');
 
   const base = new BaseTree(root, baseCommit);
-  const work = new WorkTree(root);
+  const work = headCommit ? new BaseTree(root, headCommit) : new WorkTree(root);
   try {
     const outputs: Map<string, { size: Size; count: number }>[] = [];
     let dir = outDir;

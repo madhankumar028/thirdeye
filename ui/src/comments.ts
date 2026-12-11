@@ -68,8 +68,9 @@ export function buildAgentPrompt(diff: DiffResponse, comments: ReviewComment[]):
       (a.side === 'old' ? -1 : 1),
   );
 
-  const scope =
-    diff.base === 'working tree'
+  const scope = diff.pr
+    ? `pull request #${diff.pr.number} ("${diff.pr.title}", \`${diff.pr.headRef}\` into \`${diff.pr.baseRef}\`)`
+    : diff.base === 'working tree'
       ? 'the uncommitted changes in the working tree'
       : `the changes on this branch compared with \`${diff.base}\``;
 

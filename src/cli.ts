@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { repoRoot, GitError } from './git.js';
+import { repoRoot, repoOfClone, GitError } from './git.js';
+import { fetchPr, GitHubError, parsePrRef, type PrRef } from './github.js';
 import { externalIPv4, tailscaleAddress } from './network.js';
 import { createThirdeyeServer } from './server.js';
 
@@ -13,11 +14,18 @@ const HELP = `thirdeye — review a git diff in your browser
 
 Usage:
   thirdeye [options] [path]
+  thirdeye [options] <pull request>
 
 Arguments:
   path              Repository to review (default: current directory)
+  pull request      A GitHub pull request to review, read-only:
+                    https://github.com/owner/repo/pull/42 or owner/repo#42.
+                    Run it inside a clone of that repo to also get bundle size
+                    and --build; anywhere else it reads the PR through the
+                    GitHub API. Needs the GitHub CLI (gh), signed in.
 
 Options:
+      --pr <n>      Review pull request <n> of this clone's GitHub repo.
   -b, --base <ref>  Diff against the merge-base with <ref> (e.g. main),
                     including uncommitted changes. Default: working tree vs HEAD.
   -p, --port <n>    Port to listen on (default: 4317, next free port if taken)
@@ -53,6 +61,7 @@ async function main(): Promise<void> {
       base: { type: 'string', short: 'b' },
       port: { type: 'string', short: 'p' },
       host: { type: 'string' },
+      pr: { type: 'string' },
       'no-checks': { type: 'boolean' },
       build: { type: 'string' },
       'build-dir': { type: 'string' },
@@ -69,10 +78,26 @@ async function main(): Promise<void> {
     process.stdout.write(`${version()}\n`);
     return;
   }
-  if (positionals.length > 1) throw new Error('Expected at most one path argument.');
-
+  if (positionals.length > 1) throw new Error('Expected at most one path or pull request.');
   if (values['build-dir'] && !values.build) throw new Error('--build-dir needs --build "<command>".');
-  const cwd = await repoRoot(resolve(positionals[0] ?? '.'));
+
+  // A pull request: as the argument (URL or owner/repo#n), or --pr with a URL or a number in this clone's repo.
+  const arg = positionals[0];
+  let pr: PrRef | null = arg ? parsePrRef(arg) : null;
+  if (values.pr !== undefined) {
+    if (pr) throw new Error('Give the pull request once: as the argument or with --pr.');
+    pr = parsePrRef(values.pr) ?? parsePrRef(values.pr, await repoOfClone(resolve(arg ?? '.')).catch(() => null));
+    if (!pr) {
+      throw new Error(`Can't tell which pull request "${values.pr}" is. Use a URL, owner/repo#n, or a number inside a clone.`);
+    }
+  }
+  if (pr && values.base) throw new Error("--base doesn't apply to a pull request: its own base branch is used.");
+
+  // For a PR, the path (default: here) is only where to look for a local clone; it may be any folder.
+  const cwd = pr
+    ? await repoRoot(resolve(values.pr !== undefined && arg ? arg : '.')).catch(() => null)
+    : await repoRoot(resolve(arg ?? '.'));
+  const prInfo = pr ? await fetchPr(pr) : null;
   let host = values.host ?? '127.0.0.1';
   const viaTailscale = host === 'tailscale';
   if (viaTailscale) {
@@ -88,6 +113,7 @@ async function main(): Promise<void> {
 
   const server = createThirdeyeServer({
     cwd,
+    pr: pr ?? undefined,
     base: values.base,
     uiDir: join(here, 'ui'),
     checks: !values['no-checks'],
@@ -118,8 +144,18 @@ async function main(): Promise<void> {
   const addr = server.address();
   const actualPort = typeof addr === 'object' && addr ? addr.port : port;
   const everywhere = host === '0.0.0.0' || host === '::';
-  console.log(`thirdeye: reviewing ${cwd}`);
-  console.log(`  diff:   ${values.base ? `merge-base with ${values.base} → working tree` : 'HEAD → working tree'}`);
+  if (pr && prInfo) {
+    console.log(`thirdeye: reviewing ${pr.owner}/${pr.repo}#${prInfo.number} "${prInfo.title}" (read-only)`);
+    console.log(`  diff:   ${prInfo.baseRef} ← ${prInfo.headRef} by ${prInfo.author || 'unknown'}`);
+    console.log(
+      cwd
+        ? `  code:   fetched into ${cwd} if it is a clone of this repo (no checkout), else read from GitHub`
+        : '  code:   read from GitHub. Run inside a clone of the repo for bundle size and --build.',
+    );
+  } else {
+    console.log(`thirdeye: reviewing ${cwd}`);
+    console.log(`  diff:   ${values.base ? `merge-base with ${values.base} → working tree` : 'HEAD → working tree'}`);
+  }
   if (values.build) console.log(`  build:  "${values.build}" on base and change (in temporary copies)`);
   console.log(`  open:   http://${everywhere ? 'localhost' : host}:${actualPort}/`);
   if (viaTailscale) {
@@ -141,7 +177,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  const msg = err instanceof GitError || err instanceof Error ? err.message : String(err);
+  const msg = err instanceof GitError || err instanceof GitHubError || err instanceof Error ? err.message : String(err);
   console.error(`thirdeye: ${msg}`);
   process.exit(1);
 });

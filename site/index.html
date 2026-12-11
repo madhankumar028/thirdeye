@@ -163,7 +163,7 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;
       <h2>How it works</h2>
       <p class="sub">thirdeye runs on your machine, next to the repo your agent just changed. Nothing leaves your computer, and no AI model is involved in the review.</p>
       <div class="steps">
-        <div class="step"><h3>Run it in your repo</h3><p>After Cursor, Claude Code or any agent makes changes, run <code>thirdeye</code> for uncommitted work, or <code>thirdeye --base main</code> for a whole branch. It opens in your browser.</p></div>
+        <div class="step"><h3>Run it in your repo</h3><p>After Cursor, Claude Code or any agent makes changes, run <code>thirdeye</code> for uncommitted work, <code>thirdeye --base main</code> for a whole branch, or give it a GitHub pull request URL. It opens in your browser.</p></div>
         <div class="step"><h3>Review, on any screen</h3><p>Read the diff in unified or split view. Check the React, Tailwind and security panels. Tap a line to leave a comment, on desktop or from your phone.</p></div>
         <div class="step"><h3>Send it back</h3><p>Export every comment as one prompt, grouped by file and line. Paste it into your agent and let it fix what you found.</p></div>
       </div>
@@ -217,7 +217,11 @@ npm link</pre></div>
 thirdeye
 
 <span class="c"># everything on this branch since it left main</span>
-thirdeye --base main</pre></div>
+thirdeye --base main
+
+<span class="c"># a GitHub pull request, read-only (needs the gh CLI)</span>
+thirdeye https://github.com/acme/shop/pull/42</pre></div>
+          <p style="color:var(--muted);font-size:15px;margin:-4px 0 24px">For a pull request, run it inside a clone of the repo to also get bundle size; thirdeye fetches the PR's commits without checking anything out. Anywhere else it reads the PR through the GitHub API.</p>
 
           <h3 class="k">3. Review on your phone</h3>
           <p style="color:var(--muted);margin:0 0 12px;font-size:15px">Install <a href="https://tailscale.com/download">Tailscale</a> on your computer and phone, sign both in to the same tailnet, then:</p>
@@ -230,6 +234,8 @@ thirdeye --base main</pre></div>
           <table class="flags">
             <thead><tr><th>Flag</th><th>What it does</th></tr></thead>
             <tbody>
+              <tr><td><code>&lt;pull request&gt;</code></td><td>Review a GitHub PR instead of local changes: a URL or <code>owner/repo#42</code>. Read-only; needs the <a href="https://cli.github.com">GitHub CLI</a>, signed in.</td></tr>
+              <tr><td><code>--pr &lt;n&gt;</code></td><td>Pull request <code>n</code> of the current clone's GitHub repository.</td></tr>
               <tr><td><code>-b, --base &lt;ref&gt;</code></td><td>Compare against the merge-base with a branch or commit. Without it, shows uncommitted changes, including untracked files.</td></tr>
               <tr><td><code>-p, --port &lt;n&gt;</code></td><td>Port to listen on. Default 4317; if it's busy, the next free port is used.</td></tr>
               <tr><td><code>--host &lt;addr&gt;</code></td><td>Address to bind. Default <code>127.0.0.1</code>. Use <code>tailscale</code> for your tailnet address, or <code>0.0.0.0</code> for every network (not recommended).</td></tr>
@@ -276,10 +282,10 @@ thirdeye --base main</pre></div>
       <h2>Roadmap</h2>
       <p class="sub">thirdeye stays focused on one job: helping a person review code an agent wrote.</p>
       <div class="road">
-        <div class="col"><h3>Core <span class="tag done">Done</span></h3><ul><li>CLI and local server</li><li>Unified and split diffs</li><li>Line comments</li><li>Agent prompt export</li></ul></div>
+        <div class="col"><h3>Core <span class="tag done">Done</span></h3><ul><li>CLI and local server</li><li>Unified and split diffs</li><li>Line comments</li><li>Agent prompt export</li><li>GitHub pull requests</li></ul></div>
         <div class="col"><h3>Frontend <span class="tag done">Done</span></h3><ul><li>React components and props</li><li>Tailwind class diffs, cva and tv</li><li>OWASP security flags</li><li>Bundle-size delta</li></ul></div>
         <div class="col"><h3>Mobile <span class="tag done">Done</span></h3><ul><li>Phone layout and swipe</li><li>Bottom bar</li><li>Tailscale serving</li></ul></div>
-        <div class="col"><h3>Later <span class="tag">Planned</span></h3><ul><li>Design-token drift</li><li>GitHub PR URLs</li><li>Single binary</li></ul></div>
+        <div class="col"><h3>Later <span class="tag">Planned</span></h3><ul><li>Design-token drift</li><li>Single binary</li></ul></div>
       </div>
     </div>
   </section>
@@ -289,6 +295,7 @@ thirdeye --base main</pre></div>
       <h2>FAQ</h2>
       <details><summary>Does thirdeye replace Cursor or Claude Code?</summary><p>No. Your agent writes the code; thirdeye is where you review it. It works with any agent that changes files in a git repo, and the exported prompt goes straight back to that agent.</p></details>
       <details><summary>Which files does it understand?</summary><p>Every text file gets a diff. React and Tailwind analysis covers <code>.jsx</code>, <code>.tsx</code>, <code>.js</code>, <code>.mjs</code> and <code>.cjs</code>. Security checks run on added lines in code files and on committed <code>.env</code> files.</p></details>
+      <details><summary>Can it review a pull request?</summary><p>Yes: <code>thirdeye https://github.com/owner/repo/pull/42</code>. It reads the PR with the GitHub CLI and never posts anything back. Inside a clone of the repo you get everything, including bundle size; elsewhere it reads the PR through the GitHub API. Handy when your agents deliver their work as PRs.</p></details>
       <details><summary>Where are my comments stored?</summary><p>In your browser's local storage, keyed by repository and base. They stay until you delete them from the export dialog.</p></details>
       <details><summary>Is the demo real?</summary><p>Yes. It's the actual thirdeye UI, loaded with a saved diff from a sample repo that has React, Tailwind and security changes. Comments you add there stay in your browser.</p></details>
       <details><summary>Why can't my phone open the URL?</summary><p>By default thirdeye only listens on <code>127.0.0.1</code>. Start it with <code>--host tailscale</code> and make sure your phone is signed in to the same tailnet.</p></details>

@@ -248,7 +248,7 @@ async function typescriptCheck(ctx: Context): Promise<{ run: ToolRun; problems: 
             const tree = await base.get();
             const baseProject = join(tree, rel);
             if (!existsSync(baseProject)) return; // project is new in this change
-            await base.linkModules(dirname(project));
+            await base.linkModules(join(ctx.realRoot, relative(ctx.root, dirname(project))));
             const baseTsc = join(tree, relative(ctx.root, tsc));
             const problems = await runTsc(existsSync(baseTsc) ? baseTsc : tsc, baseProject, tree, scratch);
             before.push(...problems.map((p) => ({ ...p, file: ctx.renamed.get(p.file) ?? p.file })));
@@ -315,7 +315,7 @@ async function eslintCheck(ctx: Context): Promise<{ run: ToolRun; problems: Chec
       const base = ctx.base;
       beforeWork = (async () => {
         const tree = await base.get();
-        await base.linkModules(ctx.root);
+        await base.linkModules(ctx.realRoot);
         const present = baseFiles.filter((p) => existsSync(join(tree, p)));
         if (!present.length) return [];
         try {
@@ -340,7 +340,10 @@ async function eslintCheck(ctx: Context): Promise<{ run: ToolRun; problems: Chec
 }
 
 interface Context {
+  /** Where the "after" side is checked: the working tree, or a temp copy of a PR's head commit. */
   root: string;
+  /** The user's repository, whose node_modules are linked into temp copies. */
+  realRoot: string;
   files: FileDiff[];
   base: BaseTree | null;
   /** Base path → new path, for renamed files. */
@@ -379,13 +382,26 @@ export function diffLines(files: FileDiff[]): {
  * and the working tree, and return the problems this change introduced.
  * `baseCommit` is null before the first commit: then every problem is new.
  */
-export async function runChecks(root: string, baseCommit: string | null, files: FileDiff[]): Promise<ChecksResult> {
+export async function runChecks(
+  root: string,
+  baseCommit: string | null,
+  files: FileDiff[],
+  headCommit: string | null = null,
+): Promise<ChecksResult> {
   const startedAt = new Date().toISOString();
   const live = files.filter((f) => f.newPath && f.status !== 'deleted' && !f.binary);
   const base = baseCommit ? new BaseTree(root, baseCommit) : null;
+  // Reviewing a commit (a pull request) rather than the working tree: check a copy of it.
+  const head = headCommit ? new BaseTree(root, headCommit) : null;
+  let afterRoot = root;
+  if (head) {
+    afterRoot = await head.get();
+    await head.linkAllModules();
+  }
   let scratchDir: Promise<string> | null = null;
   const ctx: Context = {
-    root,
+    root: afterRoot,
+    realRoot: root,
     files: live,
     base,
     renamed: new Map(live.filter((f) => f.oldPath && f.oldPath !== f.newPath).map((f) => [f.oldPath!, f.newPath!])),
@@ -402,7 +418,7 @@ export async function runChecks(root: string, baseCommit: string | null, files: 
       problems: [...ts.problems, ...lint.problems],
     };
   } finally {
-    await base?.dispose();
+    await Promise.all([base?.dispose(), head?.dispose()]);
     if (scratchDir) await rm(await scratchDir, { recursive: true, force: true }).catch(() => {});
   }
 }

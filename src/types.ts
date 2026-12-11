@@ -194,6 +194,23 @@ export type BuildResult =
   | { status: 'running'; startedAt: string; command: string }
   | { status: 'done'; startedAt: string; finishedAt: string; build: BuildCompare };
 
+/** Set when reviewing a GitHub pull request. */
+export interface PullRequestInfo {
+  number: number;
+  title: string;
+  url: string;
+  author: string;
+  state: 'open' | 'closed' | 'merged';
+  draft: boolean;
+  baseRef: string;
+  headRef: string;
+  headSha: string;
+  /** "owner/repo" */
+  repo: string;
+  /** "local": fetched into a local clone; "api": read through the GitHub API (no packages, so no bundle size or checks). */
+  mode: 'local' | 'api';
+}
+
 export interface DiffResponse {
   repoName: string;
   repoRoot: string;
@@ -203,4 +220,5 @@ export interface DiffResponse {
   baseCommit: string;
   generatedAt: string;
   files: FileDiff[];
+  pr?: PullRequestInfo;
 }

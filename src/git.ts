@@ -4,8 +4,9 @@ import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { parseUnifiedDiff } from './diff-parser.js';
 import { analyzeFrontend, isFrontendFile } from './frontend.js';
+import { currentRepo, fetchFile, fetchMergeBase, fetchPr, fetchPrDiff, findRemote, parseRemotes, type PrRef, type RepoRef } from './github.js';
 import { scanSecurity } from './security.js';
-import type { DiffResponse, FileDiff } from './types.js';
+import type { DiffResponse, FileDiff, PullRequestInfo } from './types.js';
 
 const run = promisify(execFile);
 const MAX_BUFFER = 256 * 1024 * 1024;
@@ -28,6 +29,8 @@ async function git(cwd: string, args: string[], okCodes: number[] = [0]): Promis
       cwd,
       maxBuffer: MAX_BUFFER,
       encoding: 'utf8',
+      // Never wait on a password prompt (e.g. fetching a PR over HTTPS without saved credentials).
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     });
     return stdout;
   } catch (err) {
@@ -100,29 +103,50 @@ async function addedFilesDiff(root: string, includeIndex: boolean): Promise<stri
 
 const SCRIPT_FILE = /\.(jsx|tsx|js|mjs|cjs|ts|mts|cts)$/i;
 
+type Reader = (path: string) => Promise<string | null>;
+
+/**
+ * Where a diff's files come from, for analysis and for background jobs.
+ * `root` is the local repository (null when reading a PR through the GitHub
+ * API); `headCommit` is null when the "after" side is the working tree.
+ */
+export interface DiffSource {
+  root: string | null;
+  baseCommit: string | null;
+  headCommit: string | null;
+  readOld: Reader;
+  readNew: Reader;
+}
+
+export interface Loaded {
+  diff: DiffResponse;
+  source: DiffSource;
+}
+
 /**
  * Add React insights to changed JS/JSX/TSX files and security findings to
  * every changed text file.
  */
-async function addInsights(root: string, baseCommit: string | null, files: FileDiff[]) {
+async function addInsights(files: FileDiff[], readOld: Reader, readNew: Reader) {
+  await limit(files, 8, async (f) => {
+    if (f.binary) return;
+    const frontend = isFrontendFile(f.path);
+    const newCode = f.newPath && f.status !== 'deleted' && (frontend || SCRIPT_FILE.test(f.path)) ? await readNew(f.newPath) : null;
+    if (frontend) {
+      const oldCode = f.oldPath && f.status !== 'added' ? await readOld(f.oldPath) : null;
+      const insights = analyzeFrontend(f.path, oldCode, newCode);
+      if (insights) f.frontend = insights;
+    }
+    const findings = scanSecurity(f, newCode);
+    if (findings.length) f.security = findings;
+  });
+}
+
+async function limit<T>(items: T[], n: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let i = 0;
   await Promise.all(
-    files.map(async (f) => {
-      if (f.binary) return;
-      const frontend = isFrontendFile(f.path);
-      const newCode =
-        f.newPath && (frontend || SCRIPT_FILE.test(f.path))
-          ? await readFile(join(root, f.newPath), 'utf8').catch(() => null)
-          : null;
-      if (frontend) {
-        const oldCode =
-          f.oldPath && baseCommit && f.status !== 'added'
-            ? await git(root, ['cat-file', 'blob', `${baseCommit}:${f.oldPath}`]).catch(() => null)
-            : null;
-        const insights = analyzeFrontend(f.path, oldCode, newCode);
-        if (insights) f.frontend = insights;
-      }
-      const findings = scanSecurity(f, newCode);
-      if (findings.length) f.security = findings;
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) await fn(items[i++]!);
     }),
   );
 }
@@ -132,21 +156,117 @@ export function readBaseFile(root: string, commit: string, path: string): Promis
   return git(root, ['cat-file', 'blob', `${commit}:${path}`]).catch(() => null);
 }
 
-export async function getDiff(cwd: string, base: string | undefined): Promise<DiffResponse> {
+async function finish(
+  meta: Omit<DiffResponse, 'files' | 'generatedAt'>,
+  text: string,
+  source: DiffSource,
+): Promise<Loaded> {
+  const files = parseUnifiedDiff(text);
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  await addInsights(files, source.readOld, source.readNew);
+  return { diff: { ...meta, generatedAt: new Date().toISOString(), files }, source };
+}
+
+/** The working tree against HEAD, or against the merge-base with `base`. */
+export async function loadLocal(cwd: string, base: string | undefined): Promise<Loaded> {
   const root = await repoRoot(cwd);
   const baseCommit = await resolveBase(root, base);
   // With no commits yet there is nothing to diff against: every file is new.
   const tracked = baseCommit ? await git(root, ['diff', ...DIFF_FLAGS, baseCommit, '--']) : '';
   const added = await addedFilesDiff(root, baseCommit === null);
-  const files = parseUnifiedDiff(tracked + added);
-  files.sort((a, b) => a.path.localeCompare(b.path));
-  await addInsights(root, baseCommit, files);
-  return {
-    repoName: basename(root),
-    repoRoot: root,
-    base: base ?? 'working tree',
-    baseCommit: baseCommit ?? '',
-    generatedAt: new Date().toISOString(),
-    files,
-  };
+  return finish(
+    { repoName: basename(root), repoRoot: root, base: base ?? 'working tree', baseCommit: baseCommit ?? '' },
+    tracked + added,
+    {
+      root,
+      baseCommit,
+      headCommit: null,
+      readOld: (p) => (baseCommit ? readBaseFile(root, baseCommit, p) : Promise.resolve(null)),
+      readNew: (p) => readFile(join(root, p), 'utf8').catch(() => null),
+    },
+  );
+}
+
+export async function getDiff(cwd: string, base: string | undefined): Promise<DiffResponse> {
+  return (await loadLocal(cwd, base)).diff;
+}
+
+async function hasCommit(root: string, sha: string): Promise<boolean> {
+  return git(root, ['cat-file', '-e', `${sha}^{commit}`]).then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * A pull request, read-only. Inside a clone of its repository, the PR's
+ * commits are fetched (objects only: no checkout, no branch, no FETCH_HEAD)
+ * and everything runs locally. Elsewhere, the diff and files come from the
+ * GitHub API.
+ */
+export async function loadPr(ref: PrRef, cwd: string | null): Promise<Loaded> {
+  const info = await fetchPr(ref);
+  const pr = (mode: 'local' | 'api'): PullRequestInfo => ({
+    number: info.number,
+    title: info.title,
+    url: info.url,
+    author: info.author,
+    state: info.state,
+    draft: info.draft,
+    baseRef: info.baseRef,
+    headRef: info.headRef,
+    headSha: info.headSha,
+    repo: `${ref.owner}/${ref.repo}`,
+    mode,
+  });
+  const base = `PR #${info.number}`;
+
+  const root = cwd ? await repoRoot(cwd).catch(() => null) : null;
+  const remote = root ? findRemote(parseRemotes(await remotesOf(root)), ref) : null;
+  if (root && remote) {
+    const fetch = (refspecs: string[]) =>
+      // --refmap= stops git from also moving remote-tracking branches such as origin/main.
+      git(root, ['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--refmap=', remote, ...refspecs]).catch(() => '');
+    await fetch([`refs/pull/${info.number}/head`, `refs/heads/${info.baseRef}`]);
+    if (!(await hasCommit(root, info.baseSha))) await fetch([info.baseSha]);
+    if ((await hasCommit(root, info.headSha)) && (await hasCommit(root, info.baseSha))) {
+      const mergeBase = (await git(root, ['merge-base', info.baseSha, info.headSha])).trim();
+      const text = await git(root, ['diff', ...DIFF_FLAGS, mergeBase, info.headSha, '--']);
+      return finish({ repoName: ref.repo, repoRoot: root, base, baseCommit: mergeBase, pr: pr('local') }, text, {
+        root,
+        baseCommit: mergeBase,
+        headCommit: info.headSha,
+        readOld: (p) => readBaseFile(root, mergeBase, p),
+        readNew: (p) => readBaseFile(root, info.headSha, p),
+      });
+    }
+    // Couldn't fetch (offline, no access through this remote): fall back to the API.
+  }
+
+  const [text, mergeBase] = await Promise.all([
+    fetchPrDiff(ref),
+    fetchMergeBase(ref, info.baseSha, info.headSha).catch(() => info.baseSha),
+  ]);
+  return finish(
+    { repoName: ref.repo, repoRoot: `${ref.host}/${ref.owner}/${ref.repo}`, base, baseCommit: mergeBase, pr: pr('api') },
+    text,
+    {
+      root: null,
+      baseCommit: mergeBase,
+      headCommit: info.headSha,
+      readOld: (p) => fetchFile(ref, p, mergeBase),
+      readNew: (p) => fetchFile(ref, p, info.headSha),
+    },
+  );
+}
+
+function remotesOf(root: string): Promise<string> {
+  // Exit code 1 means no remotes at all.
+  return git(root, ['config', '--get-regexp', '^remote\\..*\\.url$'], [0, 1]).catch(() => '');
+}
+
+/** The GitHub repository of a local clone, for `--pr 42`. */
+export async function repoOfClone(cwd: string): Promise<RepoRef | null> {
+  const root = await repoRoot(cwd);
+  return currentRepo(parseRemotes(await remotesOf(root)));
 }

@@ -183,18 +183,21 @@ export function BundleSummary({ imports, build, onJump }: SummaryProps) {
 
   const initial = list.filter(countsTowardTotal).reduce((s, c) => s + c.delta, 0);
   const lazy = list.filter((c) => !c.error && c.lazy && c.usedElsewhere === 0).reduce((s, c) => s + c.delta, 0);
+  const failed = imports.status === 'done' && !!imports.error && !list.length;
   const counts =
     imports.status === 'running'
       ? 'measuring imports…'
-      : [`${signed(initial)} initial`, lazy ? `${signed(lazy)} lazy` : ''].filter(Boolean).join(' · ');
-  const open = userOpen ?? (list.length > 0 || hasBuild || building);
+      : failed
+        ? 'not measured'
+        : [`${signed(initial)} initial`, lazy ? `${signed(lazy)} lazy` : ''].filter(Boolean).join(' · ');
+  const open = userOpen ?? (list.length > 0 || hasBuild || building || failed);
 
   return (
     <section className="fe-summary bd-summary" aria-busy={imports.status === 'running' || building}>
       <button type="button" className="fe-summary-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span aria-hidden>{open ? '▾' : '▸'}</span>
         <strong>Bundle size</strong>
-        <span className={`fe-counts ${imports.status === 'done' ? deltaClass(initial) : ''}`}>{counts}</span>
+        <span className={`fe-counts ${imports.status === 'done' && !failed ? deltaClass(initial) : ''}`}>{counts}</span>
       </button>
       {open && (
         <>
@@ -213,10 +216,13 @@ export function BundleSummary({ imports, build, onJump }: SummaryProps) {
             </p>
           )}
           {hasBuild && <BuildSection build={build.build} />}
-          <p className="sec-note">
-            Each import the change adds, removes or changes, bundled on its own: minified, tree-shaken and gzipped, with
-            peer dependencies left out. The headline counts imports loaded up front that no other file already uses.
-          </p>
+          {!failed && (
+            <p className="sec-note">
+              Each import the change adds, removes or changes, bundled on its own: minified, tree-shaken and gzipped,
+              with peer dependencies left out. The headline counts imports loaded up front that no other file already
+              uses.
+            </p>
+          )}
         </>
       )}
     </section>

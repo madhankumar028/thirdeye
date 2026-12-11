@@ -216,14 +216,17 @@ function run(cmd: string, args: string[], cwd: string): Promise<string> {
 }
 
 /** How many files other than the changed ones import `spec` (a plain-text search, so approximate). */
-async function countElsewhere(root: string, spec: string, changed: Set<string>): Promise<number> {
+async function countElsewhere(root: string, spec: string, changed: Set<string>, commit: string | null): Promise<number> {
+  // In the working tree, or (for a pull request) in the PR's head commit, where paths come back as "sha:path".
+  const where = commit ? [commit] : ['--untracked'];
   const out = await run(
     'git',
-    ['grep', '-l', '--untracked', '-F', '-e', `'${spec}'`, '-e', `"${spec}"`, '--', '*.js', '*.jsx', '*.ts', '*.tsx', '*.mjs', '*.cjs', '*.mts', '*.cts', '*.vue', '*.svelte'],
+    ['grep', '-l', ...where, '-F', '-e', `'${spec}'`, '-e', `"${spec}"`, '--', '*.js', '*.jsx', '*.ts', '*.tsx', '*.mjs', '*.cjs', '*.mts', '*.cts', '*.vue', '*.svelte'],
     root,
   );
   return out
     .split('\n')
+    .map((f) => (commit && f.startsWith(`${commit}:`) ? f.slice(commit.length + 1) : f))
     .filter((f) => f && !changed.has(f) && !NOT_SHIPPED.test(f)).length;
 }
 
@@ -246,6 +249,8 @@ export async function importCosts(
   files: FileDiff[],
   readOld: (path: string) => Promise<string | null>,
   readNew: (path: string) => Promise<string | null>,
+  /** For a pull request: its head commit, where "used elsewhere" is looked up. Null for the working tree. */
+  headCommit: string | null = null,
 ): Promise<ImportCost[]> {
   const before = new Map<string, Side>();
   const after = new Map<string, Side>();
@@ -300,7 +305,7 @@ export async function importCosts(
       after: null,
       delta: 0,
       sites: (sites.get(spec) ?? []).sort((x, y) => x.file.localeCompare(y.file) || x.line - y.line),
-      usedElsewhere: await countElsewhere(root, spec, changed),
+      usedElsewhere: await countElsewhere(root, spec, changed, headCommit),
     };
     const dirOf = (s: Side) => [...s.dirs][0] ?? root;
     try {

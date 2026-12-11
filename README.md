@@ -12,11 +12,14 @@ paste back into your coding agent. It works on a phone as well as a desktop.
 ```sh
 npx @madhankumar028/thirdeye            # working tree vs HEAD (staged, unstaged and untracked)
 npx @madhankumar028/thirdeye --base main  # everything since this branch left main, plus uncommitted work
+npx @madhankumar028/thirdeye https://github.com/acme/shop/pull/42  # a pull request, read-only
 ```
 
 ```
 thirdeye [options] [path]
+thirdeye [options] <pull request>       # URL, or owner/repo#42
 
+      --pr <n>      Pull request <n> of this clone's GitHub repository
   -b, --base <ref>  Diff against the merge-base with <ref>, including uncommitted changes
   -p, --port <n>    Port (default 4317, or the next free one)
       --host <h>    Interface to bind (default 127.0.0.1; "tailscale" for your tailnet only)
@@ -25,6 +28,27 @@ thirdeye [options] [path]
   -v, --version
   -h, --help
 ```
+
+### Review a pull request
+
+```sh
+thirdeye https://github.com/acme/shop/pull/42   # or: thirdeye acme/shop#42
+thirdeye --pr 42                                # inside a clone of acme/shop
+```
+
+Reviews a GitHub pull request without checking it out. It needs the
+[GitHub CLI](https://cli.github.com), signed in with `gh auth login`, and only
+reads from GitHub: nothing is posted back.
+
+- **Inside a clone of the repository**, thirdeye fetches the PR's commits
+  (objects only: no checkout, no new branches, your work in progress is
+  untouched) and everything works, including bundle size and `--build`, using
+  the packages installed in your clone.
+- **Anywhere else**, it reads the PR through the GitHub API: the diff, React
+  and Tailwind changes and security flags. Bundle size needs a clone.
+
+The diff matches GitHub's "Files changed" tab, and **Refresh** picks up new
+commits pushed to the PR. The exported prompt names the PR and its branches.
 
 ### Review from your phone over Tailscale
 
@@ -127,6 +151,8 @@ reached on. Only use it on a network you trust.
 - `src/bundle.ts`: import cost. Finds package imports in the old and new
   version of each changed file and bundles each with esbuild.
 - `src/build-compare.ts`: the opt-in `--build` comparison.
+- `src/github.ts`: pull request references, remotes, and read-only `gh api`
+  calls.
 - `src/trees.ts`: temporary copies of the base commit (`git archive`) and of
   the working tree, with `node_modules` linked in, so project tools never run
   inside your checkout.
@@ -196,10 +222,15 @@ Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 - [x] Smaller-subpath suggestions, measured (no hardcoded package list)
 - [x] Opt-in `--build` comparison of real build output, base vs change
 
+### Weekend 6: pull requests ✅
+
+- [x] `thirdeye <PR URL>`: read-only review through `gh`
+- [x] Inside a clone: fetch objects only, full features; elsewhere: GitHub API
+- [ ] Optional: post comments back to the PR as a review (needs a decision: it writes to GitHub as you)
+
 ### Later
 
 - [ ] Design-token drift
-- [ ] GitHub PR URLs through `gh`
 - [ ] Single binary via `bun build --compile` (esbuild's native binary needs handling)
 
 ## Website

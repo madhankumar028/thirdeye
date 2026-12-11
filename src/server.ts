@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import { hostname } from 'node:os';
@@ -8,8 +8,9 @@ import { extname, join, normalize, sep } from 'node:path';
 import { importCosts } from './bundle.js';
 import { compareBuilds } from './build-compare.js';
 import { runChecks } from './checks.js';
-import { getDiff, GitError, readBaseFile } from './git.js';
-import type { BuildResult, ChecksResult, DiffResponse, ImportsResult } from './types.js';
+import { GitError, loadLocal, loadPr, type DiffSource, type Loaded } from './git.js';
+import { GitHubError, type PrRef } from './github.js';
+import type { BuildResult, ChecksResult, DiffResponse, ImportCost, ImportsResult } from './types.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -48,8 +49,11 @@ export function isAllowedHost(header: string | undefined, machine: string = host
 }
 
 export interface ServerOptions {
-  cwd: string;
+  /** The repository to review, or for a pull request, where to look for a local clone (may be null). */
+  cwd: string | null;
   base?: string;
+  /** Review this GitHub pull request instead of the working tree. */
+  pr?: PrRef;
   uiDir: string;
   /** Run the project's TypeScript and ESLint on the change (default true). */
   checks?: boolean;
@@ -109,16 +113,20 @@ async function serveStatic(uiDir: string, urlPath: string, res: ServerResponse):
 export function createThirdeyeServer(opts: ServerOptions): Server {
   // Background results (checks, import costs, builds) are computed for the diff
   // the UI last loaded, and cached until that diff changes.
-  let lastDiff: DiffResponse | null = null;
-  const currentDiff = async () => lastDiff ?? (lastDiff = await getDiff(opts.cwd, opts.base));
+  const load = (): Promise<Loaded> =>
+    opts.pr ? loadPr(opts.pr, opts.cwd) : loadLocal(opts.cwd ?? process.cwd(), opts.base);
+  let last: Loaded | null = null;
+  const current = async () => last ?? (last = await load());
 
-  function job<T>(start: (diff: DiffResponse) => { pending: T; work: Promise<T>; fallback: (err: string) => T }) {
+  function job<T>(
+    start: (diff: DiffResponse, source: DiffSource) => { pending: T; work: Promise<T>; fallback: (err: string) => T },
+  ) {
     let entry: { key: string; result: T } | null = null;
     return async (): Promise<T> => {
-      const diff = await currentDiff();
+      const { diff, source } = await current();
       const key = fingerprint(diff);
       if (entry?.key === key) return entry.result;
-      const { pending, work, fallback } = start(diff);
+      const { pending, work, fallback } = start(diff, source);
       const mine = { key, result: pending };
       entry = mine;
       work.then(
@@ -135,59 +143,66 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
 
   const now = () => new Date().toISOString();
 
-  const checksJob = job<ChecksResult>((diff) => {
+  /** For a pull request read through the API there are no files on disk and no packages. */
+  const needsClone = (diff: DiffResponse, what: string) =>
+    `${what} needs the code and its installed packages: run thirdeye inside a clone of ${diff.pr?.repo ?? 'the repository'}.`;
+
+  const checksJob = job<ChecksResult>((diff, source) => {
     const startedAt = now();
+    const failed = (detail: string, status: 'failed' | 'skipped' = 'failed'): ChecksResult => ({
+      status: 'done',
+      startedAt,
+      finishedAt: now(),
+      tools: (['typescript', 'eslint'] as const).map((tool) => ({ tool, status, detail, durationMs: 0, newCount: 0 })),
+      problems: [],
+    });
     return {
       pending: { status: 'running', startedAt },
-      work: runChecks(diff.repoRoot, diff.baseCommit || null, diff.files),
-      fallback: (detail) => ({
-        status: 'done',
-        startedAt,
-        finishedAt: now(),
-        tools: (['typescript', 'eslint'] as const).map((tool) => ({
-          tool,
-          status: 'failed' as const,
-          detail,
-          durationMs: 0,
-          newCount: 0,
-        })),
-        problems: [],
-      }),
+      work: source.root
+        ? runChecks(source.root, source.baseCommit, diff.files, source.headCommit)
+        : Promise.resolve(failed(needsClone(diff, 'Checking types and lint'), 'skipped')),
+      fallback: (detail) => failed(detail),
     };
   });
 
-  const importsJob = job<ImportsResult>((diff) => {
+  const importsJob = job<ImportsResult>((diff, source) => {
     const startedAt = now();
-    const root = diff.repoRoot;
+    const done = (imports: ImportCost[], error?: string): ImportsResult => ({
+      status: 'done',
+      startedAt,
+      finishedAt: now(),
+      imports,
+      ...(error ? { error } : {}),
+    });
     return {
       pending: { status: 'running', startedAt },
-      work: importCosts(
-        root,
-        diff.files,
-        (p) => (diff.baseCommit ? readBaseFile(root, diff.baseCommit, p) : Promise.resolve(null)),
-        (p) => readFile(join(root, p), 'utf8').catch(() => null),
-      ).then((imports) => ({ status: 'done' as const, startedAt, finishedAt: now(), imports })),
-      fallback: (error) => ({ status: 'done', startedAt, finishedAt: now(), imports: [], error }),
+      work: source.root
+        ? importCosts(source.root, diff.files, source.readOld, source.readNew, source.headCommit).then((i) => done(i))
+        : Promise.resolve(done([], needsClone(diff, 'Measuring bundle size'))),
+      fallback: (error) => done([], error),
     };
   });
 
-  const buildJob = job<BuildResult>((diff) => {
+  const buildJob = job<BuildResult>((diff, source) => {
     const startedAt = now();
     const { command, outDir } = opts.build!;
+    const failed = (detail: string): BuildResult => ({
+      status: 'done',
+      startedAt,
+      finishedAt: now(),
+      build: { status: 'failed', command, outDir: outDir ?? '', detail, durationMs: 0, totals: null, files: [] },
+    });
     return {
       pending: { status: 'running', startedAt, command },
-      work: compareBuilds(diff.repoRoot, diff.baseCommit || null, command, outDir).then((build) => ({
-        status: 'done' as const,
-        startedAt,
-        finishedAt: now(),
-        build,
-      })),
-      fallback: (detail) => ({
-        status: 'done',
-        startedAt,
-        finishedAt: now(),
-        build: { status: 'failed', command, outDir: outDir ?? '', detail, durationMs: 0, totals: null, files: [] },
-      }),
+      work: source.root
+        ? compareBuilds(source.root, source.baseCommit, command, outDir, source.headCommit).then((build) => ({
+            status: 'done' as const,
+            startedAt,
+            finishedAt: now(),
+            build,
+          }))
+        : Promise.resolve(failed(needsClone(diff, 'Comparing builds'))),
+      fallback: failed,
     };
   });
 
@@ -212,14 +227,14 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
       return;
     }
     if (url.pathname === '/api/diff') {
-      getDiff(opts.cwd, opts.base).then(
-        (diff) => {
-          lastDiff = diff;
-          sendJson(res, 200, diff);
+      load().then(
+        (loaded) => {
+          last = loaded;
+          sendJson(res, 200, loaded.diff);
         },
         (err: unknown) => {
           const message = err instanceof Error ? err.message : String(err);
-          sendJson(res, err instanceof GitError ? 400 : 500, { error: message });
+          sendJson(res, err instanceof GitError || err instanceof GitHubError ? 400 : 500, { error: message });
         },
       );
       return;
@@ -230,7 +245,7 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
         (result) => sendJson(res, 200, result),
         (err: unknown) => {
           const message = err instanceof Error ? err.message : String(err);
-          sendJson(res, err instanceof GitError ? 400 : 500, { error: message });
+          sendJson(res, err instanceof GitError || err instanceof GitHubError ? 400 : 500, { error: message });
         },
       );
       return;
