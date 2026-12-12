@@ -35,19 +35,23 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.pack.outputs.file }}
+          VERSION: ${{ steps.pack.outputs.version }}
+          REPO: ${{ github.repository }}
         run: |
-          tag="v${{ steps.pack.outputs.version }}"
+          tag="v$VERSION"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "::error::Release $tag already exists. Bump the version first (npm version patch)."
             exit 1
           fi
-          gh release create "$tag" "${{ steps.pack.outputs.file }}" \
-            --target "$GITHUB_SHA" --title "thirdeye $tag" --notes \
-"Install without npm (needs Node 20.19+ or 22.12+, and git):
-
-\`\`\`sh
-npm i -g https://github.com/${{ github.repository }}/releases/download/$tag/${{ steps.pack.outputs.file }}
-thirdeye --version
-\`\`\`
-
-Run \`thirdeye\` inside a git repository with changes. See the README for options."
+          {
+            echo "Install without npm (needs Node 20.19+ or 22.12+, and git):"
+            echo
+            echo '```sh'
+            echo "npm i -g https://github.com/$REPO/releases/download/$tag/$FILE"
+            echo "thirdeye --version"
+            echo '```'
+            echo
+            echo 'Run `thirdeye` inside a git repository with changes. See the README for options.'
+          } > notes.md
+          gh release create "$tag" "$FILE" --target "$GITHUB_SHA" --title "thirdeye $tag" --notes-file notes.md
