@@ -7,6 +7,23 @@ Run `thirdeye` in a repository and it opens the current diff in your browser.
 Leave comments on individual lines, then export them all as one prompt to
 paste back into your coding agent. It works on a phone as well as a desktop.
 
+## Install
+
+thirdeye is not on npm yet, so for now install it from source (Node 20.19+ or
+22.12+, and git):
+
+```sh
+git clone https://github.com/madhankumar028/thirdeye.git
+cd thirdeye
+npm ci
+npm run build
+npm install -g .
+```
+
+Once it is published, `npx @madhankumar028/thirdeye` will work without
+installing anything. The examples below use that form; with the source
+install, run `thirdeye` instead.
+
 ## Usage
 
 ```sh
