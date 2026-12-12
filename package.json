@@ -3,6 +3,27 @@
   "version": "0.1.0",
   "license": "MIT",
   "description": "A lightweight review workbench for humans reviewing AI-generated code.",
+  "keywords": [
+    "code-review",
+    "ai",
+    "agents",
+    "diff",
+    "git",
+    "react",
+    "tailwind",
+    "bundle-size",
+    "security",
+    "pull-request",
+    "cli"
+  ],
+  "homepage": "https://madhankumar028.github.io/thirdeye/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/madhankumar028/thirdeye.git"
+  },
+  "bugs": {
+    "url": "https://github.com/madhankumar028/thirdeye/issues"
+  },
   "type": "module",
   "bin": {
     "thirdeye": "dist/cli.js"
@@ -37,5 +58,8 @@
   "dependencies": {
     "@babel/parser": "^8.1.6",
     "esbuild": "^0.28.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
