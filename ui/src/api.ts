@@ -1,4 +1,4 @@
-import type { BuildResult, ChecksResult, DiffResponse, ImportsResult } from '../../src/types';
+import type { BuildResult, CheckpointResponse, ChecksResult, DiffResponse, ImportsResult, NotesResponse, SinceResponse, TestsResult } from '../../src/types';
 
 export async function fetchDiff(): Promise<DiffResponse> {
   const res = await fetch('/api/diff', { cache: 'no-store' });
@@ -21,3 +21,25 @@ async function getJson<T>(path: string): Promise<T> {
 export const fetchChecks = () => getJson<ChecksResult>('/api/checks');
 export const fetchImports = () => getJson<ImportsResult>('/api/imports');
 export const fetchBuild = () => getJson<BuildResult>('/api/build');
+export const fetchTests = () => getJson<TestsResult>('/api/tests');
+export const fetchSince = () => getJson<SinceResponse>('/api/since');
+/** Hand the review to an agent working in this repository, through a file inside .git. */
+export async function postReview(prompt: string): Promise<{ path: string; bytes: number }> {
+  const res = await fetch('/api/review', {
+    method: 'POST',
+    headers: { 'x-thirdeye': '1', 'content-type': 'application/json' },
+    body: JSON.stringify({ prompt }),
+  });
+  const body = (await res.json()) as { path: string; bytes: number } | { error: string };
+  if (!res.ok || 'error' in body) throw new Error('error' in body ? body.error : `Request failed (${res.status})`);
+  return body;
+}
+export const fetchNotes = () => getJson<NotesResponse>('/api/notes');
+
+/** Snapshot the code as reviewed. The custom header is what the server requires of a POST. */
+export async function postCheckpoint(): Promise<CheckpointResponse> {
+  const res = await fetch('/api/checkpoint', { method: 'POST', headers: { 'x-thirdeye': '1' } });
+  const body = (await res.json()) as CheckpointResponse | { error: string };
+  if (!res.ok || 'error' in body) throw new Error('error' in body ? body.error : `Request failed (${res.status})`);
+  return body;
+}

@@ -528,7 +528,13 @@ function diffClasses(oldEls: ElementClasses[], newEls: ElementClasses[]): ClassC
       if (!matchedA.has(i) && e.classes.length) changes.push(makeChange(e, 'removed', 'old', [], e.classes, null));
     });
   }
-  return changes.sort((x, y) => (x.side === y.side ? x.line - y.line : x.side === 'new' ? -1 : 1));
+  return changes.sort(byPosition);
+}
+
+/** New-side changes first, then by line. */
+function byPosition(x: ClassChange, y: ClassChange): number {
+  if (x.side === y.side) return x.line - y.line;
+  return x.side === 'new' ? -1 : 1;
 }
 
 function diffComponents(before: Component[], after: Component[]): ComponentChange[] {

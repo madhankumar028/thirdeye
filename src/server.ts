@@ -7,10 +7,14 @@ import { hostname } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import { importCosts } from './bundle.js';
 import { compareBuilds } from './build-compare.js';
+import { compareTests } from './test-compare.js';
 import { runChecks } from './checks.js';
 import { GitError, loadLocal, loadPr, type DiffSource, type Loaded } from './git.js';
+import { HandoffError, MAX_REVIEW_BYTES, writeReview } from './handoff.js';
+import { loadNotes } from './notes.js';
+import { sinceCheckpoint, takeCheckpoint, type Checkpoint } from './since.js';
 import { GitHubError, type PrRef } from './github.js';
-import type { BuildResult, ChecksResult, DiffResponse, ImportCost, ImportsResult } from './types.js';
+import type { BuildResult, CheckpointResponse, ChecksResult, DiffResponse, ImportCost, ImportsResult, SinceResponse, TestsResult } from './types.js';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -59,12 +63,36 @@ export interface ServerOptions {
   checks?: boolean;
   /** Opt-in build comparison: the command to build the project, and where it writes. */
   build?: { command: string; outDir?: string };
+  /** Opt-in test comparison: the command that runs the project's tests. */
+  test?: { command: string };
 }
 
 /** Identifies a diff's content, so checks re-run only when the change does. */
 function fingerprint(d: DiffResponse): string {
   const shape = d.files.map((f) => [f.oldPath, f.newPath, f.hunks]);
   return createHash('sha1').update(d.baseCommit).update(JSON.stringify(shape)).digest('hex');
+}
+
+/** The request body as text, or null once it is larger than `limit` bytes. */
+function readBody(req: IncomingMessage, limit: number): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        // Stop keeping the data and let the rest drain, so the 413 can still be sent.
+        chunks.length = 0;
+        req.removeAllListeners('data');
+        req.resume();
+        resolve(null);
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -110,14 +138,26 @@ async function serveStatic(uiDir: string, urlPath: string, res: ServerResponse):
   createReadStream(file).pipe(res);
 }
 
-export function createThirdeyeServer(opts: ServerOptions): Server {
-  // Background results (checks, import costs, builds) are computed for the diff
-  // the UI last loaded, and cached until that diff changes.
-  const load = (): Promise<Loaded> =>
-    opts.pr ? loadPr(opts.pr, opts.cwd) : loadLocal(opts.cwd ?? process.cwd(), opts.base);
-  let last: Loaded | null = null;
-  const current = async () => last ?? (last = await load());
+type ErrorKind = new (...args: never[]) => Error;
+const GIT_ERRORS: ErrorKind[] = [GitError, GitHubError];
 
+/** Send an error as JSON: 400 for the expected kinds (a bad repository state, a bad request), 500 for anything else. */
+function sendFailure(res: ServerResponse, err: unknown, expected: ErrorKind[]): void {
+  const status = expected.some((kind) => err instanceof kind) ? 400 : 500;
+  sendJson(res, status, { error: err instanceof Error ? err.message : String(err) });
+}
+
+const now = () => new Date().toISOString();
+
+/** For a pull request read through the API there are no files on disk and no packages. */
+const needsClone = (diff: DiffResponse, what: string) =>
+  `${what} needs the code and its installed packages: run thirdeye inside a clone of ${diff.pr?.repo ?? 'the repository'}.`;
+
+/**
+ * Background results (checks, import costs, builds) are computed for the diff the UI last loaded,
+ * and cached until that diff changes.
+ */
+function createJobs(opts: ServerOptions, current: () => Promise<Loaded>) {
   function job<T>(
     start: (diff: DiffResponse, source: DiffSource) => { pending: T; work: Promise<T>; fallback: (err: string) => T },
   ) {
@@ -141,13 +181,7 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
     };
   }
 
-  const now = () => new Date().toISOString();
-
-  /** For a pull request read through the API there are no files on disk and no packages. */
-  const needsClone = (diff: DiffResponse, what: string) =>
-    `${what} needs the code and its installed packages: run thirdeye inside a clone of ${diff.pr?.repo ?? 'the repository'}.`;
-
-  const checksJob = job<ChecksResult>((diff, source) => {
+  const checks = job<ChecksResult>((diff, source) => {
     const startedAt = now();
     const failed = (detail: string, status: 'failed' | 'skipped' = 'failed'): ChecksResult => ({
       status: 'done',
@@ -165,13 +199,13 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
     };
   });
 
-  const importsJob = job<ImportsResult>((diff, source) => {
+  const imports = job<ImportsResult>((diff, source) => {
     const startedAt = now();
-    const done = (imports: ImportCost[], error?: string): ImportsResult => ({
+    const done = (found: ImportCost[], error?: string): ImportsResult => ({
       status: 'done',
       startedAt,
       finishedAt: now(),
-      imports,
+      imports: found,
       ...(error ? { error } : {}),
     });
     return {
@@ -183,7 +217,7 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
     };
   });
 
-  const buildJob = job<BuildResult>((diff, source) => {
+  const build = job<BuildResult>((diff, source) => {
     const startedAt = now();
     const { command, outDir } = opts.build!;
     const failed = (detail: string): BuildResult => ({
@@ -195,23 +229,171 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
     return {
       pending: { status: 'running', startedAt, command },
       work: source.root
-        ? compareBuilds(source.root, source.baseCommit, command, outDir, source.headCommit).then((build) => ({
+        ? compareBuilds(source.root, source.baseCommit, command, outDir, source.headCommit).then((result) => ({
             status: 'done' as const,
             startedAt,
             finishedAt: now(),
-            build,
+            build: result,
           }))
         : Promise.resolve(failed(needsClone(diff, 'Comparing builds'))),
       fallback: failed,
     };
   });
 
-  const api: Record<string, () => Promise<unknown>> = {
-    '/api/checks': () => (opts.checks === false ? Promise.resolve({ status: 'disabled' }) : checksJob()),
-    '/api/imports': importsJob,
-    '/api/build': () => (opts.build ? buildJob() : Promise.resolve({ status: 'disabled' })),
+  const tests = job<TestsResult>((diff, source) => {
+    const startedAt = now();
+    const { command } = opts.test!;
+    const failed = (detail: string): TestsResult => ({
+      status: 'done',
+      startedAt,
+      finishedAt: now(),
+      tests: { status: 'failed', command, detail, durationMs: 0, verdict: null, base: null, change: null, newlyFailing: [], flaky: [], fixed: [], details: {}, log: '' },
+    });
+    return {
+      pending: { status: 'running', startedAt, command },
+      work: source.root
+        ? compareTests(source.root, source.baseCommit, command, source.headCommit).then((result) => ({
+            status: 'done' as const,
+            startedAt,
+            finishedAt: now(),
+            tests: result,
+          }))
+        : Promise.resolve(failed(needsClone(diff, 'Running the tests'))),
+      fallback: failed,
+    };
+  });
+
+  return { checks, imports, build, tests };
+}
+
+/** What the server remembers about the review: the diff the UI last loaded, background results, and the checkpoint. */
+function createReviewState(opts: ServerOptions) {
+  const load = (): Promise<Loaded> =>
+    opts.pr ? loadPr(opts.pr, opts.cwd) : loadLocal(opts.cwd ?? process.cwd(), opts.base);
+  let last: Loaded | null = null;
+  const current = async () => last ?? (last = await load());
+  const jobs = createJobs(opts, current);
+
+  // The last "mark reviewed" snapshot, and the comparison with it for the diff on screen.
+  let checkpoint: Checkpoint | null = null;
+  let sinceCache: { key: string; result: SinceResponse } | null = null;
+  const since = async (): Promise<SinceResponse> => {
+    if (!checkpoint) return { status: 'none' };
+    const { diff, source } = await current();
+    const key = `${checkpoint.id}:${fingerprint(diff)}`;
+    if (sinceCache?.key === key) return sinceCache.result;
+    const result = await sinceCheckpoint(checkpoint, diff, source);
+    sinceCache = { key, result };
+    return result;
+  };
+  /** Snapshot the code, unless it changed since the UI last loaded it: the comments would not line up. */
+  const markReviewed = async (): Promise<CheckpointResponse> => {
+    const fresh = await load();
+    if (last && fingerprint(last.diff) !== fingerprint(fresh.diff)) return { stale: true };
+    checkpoint = await takeCheckpoint(fresh.diff, fresh.source);
+    sinceCache = null;
+    last = fresh;
+    return { stale: false, id: checkpoint.id, takenAt: checkpoint.takenAt, files: checkpoint.files.size };
   };
 
+  const api: Record<string, () => Promise<unknown>> = {
+    '/api/since': since,
+    // Change notes belong to the working tree; a pull request has none.
+    '/api/notes': async () => {
+      const { diff, source } = await current();
+      return loadNotes(source.root, source.headCommit === null && !diff.pr, diff.files.map((f) => f.path));
+    },
+    '/api/checks': () => (opts.checks === false ? Promise.resolve({ status: 'disabled' }) : jobs.checks()),
+    '/api/imports': jobs.imports,
+    '/api/build': () => (opts.build ? jobs.build() : Promise.resolve({ status: 'disabled' })),
+    '/api/tests': () => (opts.test ? jobs.tests() : Promise.resolve({ status: 'disabled' })),
+  };
+
+  return {
+    load,
+    current,
+    /** The diff the UI has just loaded; background results and checkpoints are matched against it. */
+    remember: (loaded: Loaded) => {
+      last = loaded;
+    },
+    markReviewed,
+    api,
+  };
+}
+type ReviewState = ReturnType<typeof createReviewState>;
+
+/** The custom header makes a cross-site page ask permission first (a preflight we never grant). */
+function hasThirdeyeHeader(req: IncomingMessage, res: ServerResponse): boolean {
+  if (req.headers['x-thirdeye'] === '1') return true;
+  sendJson(res, 403, { error: 'Missing X-Thirdeye header' });
+  return false;
+}
+
+function handleCheckpoint(req: IncomingMessage, res: ServerResponse, state: ReviewState): void {
+  if (!hasThirdeyeHeader(req, res)) return;
+  state.markReviewed().then(
+    (result) => sendJson(res, 200, result),
+    (err: unknown) => sendFailure(res, err, GIT_ERRORS),
+  );
+}
+
+function handleReview(req: IncomingMessage, res: ServerResponse, state: ReviewState): void {
+  if (!hasThirdeyeHeader(req, res)) return;
+  (async () => {
+    const { diff, source } = await state.current();
+    // Only a review of the working tree has an agent session to hand back to.
+    if (!source.root || source.headCommit !== null || diff.pr) {
+      sendJson(res, 400, { error: 'Send to agent works for reviews of your own working tree, not pull requests.' });
+      return;
+    }
+    const body = await readBody(req, MAX_REVIEW_BYTES + 4096);
+    if (body === null) {
+      sendJson(res, 413, { error: 'The review is larger than 512 KB.' });
+      return;
+    }
+    let prompt: unknown;
+    try {
+      prompt = (JSON.parse(body) as { prompt?: unknown }).prompt;
+    } catch {
+      sendJson(res, 400, { error: 'Expected JSON with a "prompt" field.' });
+      return;
+    }
+    const { path, bytes } = await writeReview(source.root, prompt);
+    sendJson(res, 200, { path, bytes });
+  })().catch((err: unknown) => sendFailure(res, err, [HandoffError, GitError]));
+}
+
+function handleGet(pathname: string, res: ServerResponse, state: ReviewState, uiDir: string): void {
+  if (pathname === '/api/diff') {
+    state.load().then(
+      (loaded) => {
+        state.remember(loaded);
+        sendJson(res, 200, loaded.diff);
+      },
+      (err: unknown) => sendFailure(res, err, GIT_ERRORS),
+    );
+    return;
+  }
+  const handler = state.api[pathname];
+  if (handler) {
+    handler().then(
+      (result) => sendJson(res, 200, result),
+      (err: unknown) => sendFailure(res, err, GIT_ERRORS),
+    );
+    return;
+  }
+  if (pathname.startsWith('/api/')) {
+    sendJson(res, 404, { error: 'Not found' });
+    return;
+  }
+  serveStatic(uiDir, pathname, res).catch(() => {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
+}
+
+export function createThirdeyeServer(opts: ServerOptions): Server {
+  const state = createReviewState(opts);
   return createServer((req: IncomingMessage, res: ServerResponse) => {
     if (!isAllowedHost(req.headers.host)) {
       res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
@@ -222,41 +404,12 @@ export function createThirdeyeServer(opts: ServerOptions): Server {
       return;
     }
     const url = new URL(req.url ?? '/', 'http://localhost');
+    if (req.method === 'POST' && url.pathname === '/api/checkpoint') return handleCheckpoint(req, res, state);
+    if (req.method === 'POST' && url.pathname === '/api/review') return handleReview(req, res, state);
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { allow: 'GET, HEAD' }).end();
       return;
     }
-    if (url.pathname === '/api/diff') {
-      load().then(
-        (loaded) => {
-          last = loaded;
-          sendJson(res, 200, loaded.diff);
-        },
-        (err: unknown) => {
-          const message = err instanceof Error ? err.message : String(err);
-          sendJson(res, err instanceof GitError || err instanceof GitHubError ? 400 : 500, { error: message });
-        },
-      );
-      return;
-    }
-    const handler = api[url.pathname];
-    if (handler) {
-      handler().then(
-        (result) => sendJson(res, 200, result),
-        (err: unknown) => {
-          const message = err instanceof Error ? err.message : String(err);
-          sendJson(res, err instanceof GitError || err instanceof GitHubError ? 400 : 500, { error: message });
-        },
-      );
-      return;
-    }
-    if (url.pathname.startsWith('/api/')) {
-      sendJson(res, 404, { error: 'Not found' });
-      return;
-    }
-    serveStatic(opts.uiDir, url.pathname, res).catch(() => {
-      if (!res.headersSent) res.writeHead(500);
-      res.end();
-    });
+    handleGet(url.pathname, res, state, opts.uiDir);
   });
 }

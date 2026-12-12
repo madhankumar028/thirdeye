@@ -42,7 +42,7 @@
     "dev:server": "npm run build:server && node dist/cli.js --port 4317",
     "dev:ui": "vite",
     "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.ui.json --noEmit",
-    "test": "npm run build:server && node --test 'dist/**/*.test.js'",
+    "test": "npm run build:server && node --test dist/",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

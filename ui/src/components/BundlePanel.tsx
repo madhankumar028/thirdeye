@@ -8,8 +8,15 @@ export function formatBytes(n: number): string {
   return `${(n / 1024).toFixed(a < 10 * 1024 ? 1 : 0)} KB`;
 }
 
-const signed = (n: number) => (n > 0 ? `+${formatBytes(n)}` : n < 0 ? `−${formatBytes(-n)}` : '±0 B');
-const deltaClass = (n: number) => (n > 0 ? 'bd-up' : n < 0 ? 'bd-down' : 'bd-flat');
+function signed(n: number): string {
+  if (n > 0) return `+${formatBytes(n)}`;
+  return n < 0 ? `−${formatBytes(-n)}` : '±0 B';
+}
+
+function deltaClass(n: number): string {
+  if (n > 0) return 'bd-up';
+  return n < 0 ? 'bd-down' : 'bd-flat';
+}
 
 /** Counted in the headline: measurable, loaded up front, and not already imported elsewhere. */
 export const countsTowardTotal = (c: ImportCost) => !c.error && !c.lazy && c.usedElsewhere === 0;
@@ -184,12 +191,10 @@ export function BundleSummary({ imports, build, onJump }: SummaryProps) {
   const initial = list.filter(countsTowardTotal).reduce((s, c) => s + c.delta, 0);
   const lazy = list.filter((c) => !c.error && c.lazy && c.usedElsewhere === 0).reduce((s, c) => s + c.delta, 0);
   const failed = imports.status === 'done' && !!imports.error && !list.length;
-  const counts =
-    imports.status === 'running'
-      ? 'measuring imports…'
-      : failed
-        ? 'not measured'
-        : [`${signed(initial)} initial`, lazy ? `${signed(lazy)} lazy` : ''].filter(Boolean).join(' · ');
+  let counts: string;
+  if (imports.status === 'running') counts = 'measuring imports…';
+  else if (failed) counts = 'not measured';
+  else counts = [`${signed(initial)} initial`, lazy ? `${signed(lazy)} lazy` : ''].filter(Boolean).join(' · ');
   const open = userOpen ?? (list.length > 0 || hasBuild || building || failed);
 
   return (

@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { runCommand } from './run-command.js';
 import { BaseTree, WorkTree } from './trees.js';
 import type { BuildCompare, BuildFile, Size } from './types.js';
 
@@ -69,33 +69,10 @@ async function listOutput(dir: string): Promise<Map<string, { size: Size; count:
   return groups;
 }
 
-function runBuild(command: string, cwd: string): Promise<{ ok: boolean; log: string }> {
-  return new Promise((done) => {
-    const child = spawn(command, {
-      cwd,
-      shell: true,
-      env: { ...process.env, CI: '1', FORCE_COLOR: '0', NEXT_TELEMETRY_DISABLED: '1' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let log = '';
-    const keep = (b: Buffer) => {
-      log = (log + b.toString()).slice(-20_000);
-    };
-    child.stdout.on('data', keep);
-    child.stderr.on('data', keep);
-    const timer = setTimeout(() => {
-      log += `\nthirdeye: build timed out after ${BUILD_TIMEOUT_MS / 60_000} minutes.`;
-      child.kill('SIGTERM');
-    }, BUILD_TIMEOUT_MS);
-    child.on('error', (e) => {
-      clearTimeout(timer);
-      done({ ok: false, log: `${log}\n${e.message}` });
-    });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      done({ ok: code === 0, log });
-    });
-  });
+async function runBuild(command: string, cwd: string): Promise<{ ok: boolean; log: string }> {
+  const r = await runCommand(command, cwd, { timeoutMs: BUILD_TIMEOUT_MS, maxLog: 20_000 });
+  const note = r.timedOut ? `\nthirdeye: build timed out after ${BUILD_TIMEOUT_MS / 60_000} minutes.` : '';
+  return { ok: r.code === 0 && !r.timedOut, log: r.log + note };
 }
 
 const tail = (log: string, lines = 15) => log.trim().split(/\r?\n/).slice(-lines).join('\n');

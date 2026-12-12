@@ -83,15 +83,15 @@ function seconds(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
+function toolSummary(t: ToolRun): string {
+  if (t.status === 'skipped') return 'skipped';
+  if (t.status !== 'ok') return 'could not run';
+  if (!t.newCount) return 'no new problems';
+  return `${t.newCount} new problem${t.newCount === 1 ? '' : 's'}`;
+}
+
 function ToolLine({ t }: { t: ToolRun }) {
-  const summary =
-    t.status === 'ok'
-      ? t.newCount
-        ? `${t.newCount} new problem${t.newCount === 1 ? '' : 's'}`
-        : 'no new problems'
-      : t.status === 'skipped'
-        ? 'skipped'
-        : 'could not run';
+  const summary = toolSummary(t);
   return (
     <li className={`chk-toolline chk-${t.status}${t.status === 'ok' && !t.newCount ? ' chk-clean' : ''}`}>
       <strong>{TOOL_LABEL[t.tool]}</strong> <span>{summary}</span>

@@ -41,13 +41,31 @@ export interface ImportUse {
   line: number;
 }
 
-const nameOf = (n: AstNode | undefined): string =>
-  !n ? 'default' : n.type === 'StringLiteral' ? String(n.value) : String(n.name);
+function nameOf(n: AstNode | undefined): string {
+  if (!n) return 'default';
+  return n.type === 'StringLiteral' ? String(n.value) : String(n.name);
+}
 
-const stringArg = (n: AstNode | undefined): string | null =>
-  n && n.type === 'StringLiteral' ? String(n.value) : n && n.type === 'TemplateLiteral' && (n.expressions as AstNode[]).length === 0
-    ? String(((n.quasis as AstNode[])[0]!.value as { cooked: string }).cooked)
-    : null;
+function stringArg(n: AstNode | undefined): string | null {
+  if (!n) return null;
+  if (n.type === 'StringLiteral') return String(n.value);
+  if (n.type === 'TemplateLiteral' && (n.expressions as AstNode[]).length === 0) {
+    return String(((n.quasis as AstNode[])[0]!.value as { cooked: string }).cooked);
+  }
+  return null;
+}
+
+function statusOf(inBefore: boolean, inAfter: boolean): ImportCost['status'] {
+  if (!inBefore) return 'added';
+  return inAfter ? 'changed' : 'removed';
+}
+
+/** The name an import specifier brings in: "default", "*" for a namespace, or the named export. */
+function importedName(s: AstNode): string {
+  if (s.type === 'ImportDefaultSpecifier') return 'default';
+  if (s.type === 'ImportNamespaceSpecifier') return '*';
+  return nameOf(s.imported as AstNode);
+}
 
 /** Package imports in a file: static, re-exports, require() and import(). Type-only imports cost nothing and are skipped. */
 export function extractImports(code: string, path: string): ImportUse[] {
@@ -69,9 +87,7 @@ export function extractImports(code: string, path: string): ImportUse[] {
         if (n.importKind === 'type' || n.importKind === 'typeof') return;
         const specs = (n.specifiers as AstNode[]).filter((s) => s.importKind !== 'type' && s.importKind !== 'typeof');
         if ((n.specifiers as AstNode[]).length && !specs.length) return; // only types
-        const names = specs.map((s) =>
-          s.type === 'ImportDefaultSpecifier' ? 'default' : s.type === 'ImportNamespaceSpecifier' ? '*' : nameOf(s.imported as AstNode),
-        );
+        const names = specs.map(importedName);
         add(String((n.source as AstNode).value), names, false, n);
         return;
       }
@@ -297,7 +313,7 @@ export async function importCosts(
     const b = after.get(spec) ?? emptySide();
     const cost: ImportCost = {
       specifier: spec,
-      status: !a.any ? 'added' : !b.any ? 'removed' : 'changed',
+      status: statusOf(a.any, b.any),
       lazy: b.any ? !b.eager : !a.eager,
       namesBefore: namesOf(a),
       namesAfter: namesOf(b),

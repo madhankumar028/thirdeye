@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseNotes, reconcileNotes } from './notes.js';
+
+const base = { version: 1, writtenAt: '2026-12-12T10:00:00Z' };
+const text = (o: unknown) => JSON.stringify(o);
+
+test('reads a good notes file and clips and cleans what it keeps', () => {
+  const r = parseNotes(
+    text({
+      ...base,
+      summary: 'Adds a review loop.',
+      files: {
+        './src/a.ts': {
+          what: '  Adds a retry.  ',
+          why: 'The API times out.',
+          unsure: 'Not tried on a slow network.',
+          lines: [{ line: 9, note: 'later' }, { line: 3, note: 'earlier' }, { line: 0, note: 'bad' }, { line: 2.5, note: 'bad' }, { line: 4 }],
+        },
+      },
+    }),
+  );
+  assert.equal(r.status, 'ready');
+  if (r.status !== 'ready') return;
+  assert.equal(r.summary, 'Adds a review loop.');
+  const n = r.files['src/a.ts']!; // "./" is dropped
+  assert.equal(n.what, 'Adds a retry.');
+  assert.equal(n.why, 'The API times out.');
+  assert.deepEqual(n.lines, [{ line: 3, note: 'earlier' }, { line: 9, note: 'later' }]);
+  assert.equal(n.stale, false);
+});
+
+test('rejects files it cannot trust, with a reason a person can act on', () => {
+  const cases: [string, RegExp][] = [
+    ['not json', /not valid JSON/],
+    ['[]', /JSON object/],
+    [text({ ...base, version: 2, files: {} }), /"version": 1/],
+    [text({ version: 1, files: {} }), /writtenAt/],
+    [text({ version: 1, writtenAt: 'yesterday', files: {} }), /writtenAt/],
+    [text({ ...base }), /"files"/],
+    [text({ ...base, files: [] }), /"files"/],
+  ];
+  for (const [input, error] of cases) {
+    const r = parseNotes(input);
+    assert.equal(r.status, 'invalid', input);
+    assert.match(r.status === 'invalid' ? r.error : '', error);
+  }
+});
+
+test('drops entries without a usable "what", and clips long text', () => {
+  const long = 'x'.repeat(1000);
+  const r = parseNotes(text({ ...base, summary: long, files: { a: { what: '' }, b: 'text', c: null, d: { what: long }, e: { what: 'ok' } } }));
+  assert.equal(r.status, 'ready');
+  if (r.status !== 'ready') return;
+  assert.equal(r.dropped, 3);
+  assert.deepEqual(Object.keys(r.files).sort(), ['d', 'e']);
+  assert.equal(r.files.d!.what.length, 400);
+  assert.equal(r.summary!.length, 800);
+});
+
+test('control characters and markup in a note stay plain text', () => {
+  const r = parseNotes(text({ ...base, files: { a: { what: 'Fine\u0000<img src=x onerror=alert(1)>\u0007' } } }));
+  assert.equal(r.status, 'ready');
+  // The UI renders text nodes, so markup is shown as typed; control characters are removed.
+  if (r.status === 'ready') assert.equal(r.files.a!.what, 'Fine<img src=x onerror=alert(1)>');
+});
+
+test('a note is stale only when its file was edited after the note, and notes for other files are set aside', () => {
+  const parsed = parseNotes(text({ ...base, files: { 'a.ts': { what: 'A' }, 'b.ts': { what: 'B' }, 'c.ts': { what: 'C' }, 'gone.ts': { what: 'G' } } }));
+  const t = Date.parse(base.writtenAt);
+  const mtimes: Record<string, number> = {
+    'a.ts': t + 60_000, // edited a minute after the note
+    'b.ts': t - 60_000, // untouched since
+    'c.ts': t + 1_000, // within the grace period
+  };
+  const r = reconcileNotes(parsed, ['a.ts', 'b.ts', 'c.ts', 'd.ts'], (p) => mtimes[p] ?? null);
+  assert.equal(r.status, 'ready');
+  if (r.status !== 'ready') return;
+  assert.deepEqual(Object.fromEntries(Object.entries(r.files).map(([k, v]) => [k, v.stale])), { 'a.ts': true, 'b.ts': false, 'c.ts': false });
+  assert.deepEqual(r.unknownPaths, ['gone.ts']); // d.ts has no note, which is fine
+});
+
+test('an invalid file passes through reconcile unchanged', () => {
+  const bad = parseNotes('nope');
+  assert.deepEqual(reconcileNotes(bad, ['a'], () => null), bad);
+});
+
+test('keeps per-component notes with sensible names and clipped text, and drops the rest', () => {
+  const r = parseNotes(
+    text({
+      ...base,
+      files: {
+        'a.tsx': { what: 'ok', components: { Button: 'Users can now see a disabled state.', 'bad name': 'x', Card: '', Icon: 42, Long: 'y'.repeat(500) } },
+        'b.tsx': { what: 'ok', components: ['Button'] },
+        'c.tsx': { what: 'ok', components: {} },
+      },
+    }),
+  );
+  assert.equal(r.status, 'ready');
+  if (r.status !== 'ready') return;
+  assert.deepEqual(Object.keys(r.files['a.tsx']!.components!), ['Button', 'Long']);
+  assert.equal(r.files['a.tsx']!.components!.Long!.length, 300);
+  assert.equal(r.files['b.tsx']!.components, undefined);
+  assert.equal(r.files['c.tsx']!.components, undefined);
+});

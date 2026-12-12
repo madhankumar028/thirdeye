@@ -123,6 +123,12 @@ export function ghApi(host: string, args: string[]): Promise<string> {
 
 const repoPath = (r: RepoRef) => `repos/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}`;
 
+/** merged_at wins: GitHub reports a merged pull request as closed. */
+function prState(raw: { state: string; merged_at?: string | null }): PrInfo['state'] {
+  if (raw.merged_at) return 'merged';
+  return raw.state === 'closed' ? 'closed' : 'open';
+}
+
 export async function fetchPr(ref: PrRef): Promise<PrInfo> {
   const raw = JSON.parse(await ghApi(ref.host, [`${repoPath(ref)}/pulls/${ref.number}`])) as {
     number: number;
@@ -140,7 +146,7 @@ export async function fetchPr(ref: PrRef): Promise<PrInfo> {
     title: raw.title,
     url: raw.html_url,
     author: raw.user?.login ?? '',
-    state: raw.merged_at ? 'merged' : raw.state === 'closed' ? 'closed' : 'open',
+    state: prState(raw),
     draft: !!raw.draft,
     baseRef: raw.base.ref,
     baseSha: raw.base.sha,

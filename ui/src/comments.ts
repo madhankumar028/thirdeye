@@ -12,6 +12,12 @@ export interface ReviewComment {
   snippet: string;
   body: string;
   createdAt: string;
+  /** Id of the "mark reviewed" snapshot this comment was part of; its line is relative to that snapshot. */
+  round?: string;
+  /** Set by the reviewer once the code under the comment is dealt with; left out of the exported prompt. */
+  resolved?: boolean;
+  /** Derived, never stored: the code on this line changed since the snapshot. */
+  touched?: boolean;
 }
 
 /** A diff line is anchored on the new file unless it only exists in the old one. */
@@ -58,6 +64,12 @@ export function useStoredComments(storageKey: string | null) {
 }
 
 /** Render every comment as one prompt a coding agent can act on. */
+function describeScope(diff: DiffResponse): string {
+  if (diff.pr) return `pull request #${diff.pr.number} ("${diff.pr.title}", \`${diff.pr.headRef}\` into \`${diff.pr.baseRef}\`)`;
+  if (diff.base === 'working tree') return 'the uncommitted changes in the working tree';
+  return `the changes on this branch compared with \`${diff.base}\``;
+}
+
 export function buildAgentPrompt(diff: DiffResponse, comments: ReviewComment[]): string {
   const fileOrder = new Map(diff.files.map((f, i) => [f.path, i]));
   const sorted = [...comments].sort(
@@ -68,11 +80,7 @@ export function buildAgentPrompt(diff: DiffResponse, comments: ReviewComment[]):
       (a.side === 'old' ? -1 : 1),
   );
 
-  const scope = diff.pr
-    ? `pull request #${diff.pr.number} ("${diff.pr.title}", \`${diff.pr.headRef}\` into \`${diff.pr.baseRef}\`)`
-    : diff.base === 'working tree'
-      ? 'the uncommitted changes in the working tree'
-      : `the changes on this branch compared with \`${diff.base}\``;
+  const scope = describeScope(diff);
 
   const out: string[] = [
     `I reviewed ${scope} in the \`${diff.repoName}\` repository. ` +
