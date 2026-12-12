@@ -12,8 +12,7 @@ well as a desktop. (Reading someone else's pull request also works, but it is no
 
 ## Install
 
-thirdeye is not on npm yet, so for now install it from source (Node 20.19+ or
-22.12+, and git):
+Install it from source (Node 20.19+ or 22.12+, and git):
 
 ```sh
 git clone https://github.com/madhankumar028/thirdeye.git
@@ -23,16 +22,15 @@ npm run build
 npm install -g .
 ```
 
-Once it is published, `npx @madhankumar028/thirdeye` will work without
-installing anything. The examples below use that form; with the source
-install, run `thirdeye` instead.
+That puts the `thirdeye` command on your PATH. To update later, run `git pull`,
+`npm ci` and `npm run build` in the clone.
 
 ## Usage
 
 ```sh
-npx @madhankumar028/thirdeye            # working tree vs HEAD (staged, unstaged and untracked)
-npx @madhankumar028/thirdeye --base main  # everything since this branch left main, plus uncommitted work
-npx @madhankumar028/thirdeye https://github.com/acme/shop/pull/42  # a pull request, read-only
+thirdeye                 # working tree vs HEAD (staged, unstaged and untracked)
+thirdeye --base main     # everything since this branch left main, plus uncommitted work
+thirdeye https://github.com/acme/shop/pull/42   # a pull request, read-only
 ```
 
 ```
@@ -76,7 +74,7 @@ commits pushed to the PR. The exported prompt names the PR and its branches.
 With [Tailscale](https://tailscale.com) running on your computer and phone:
 
 ```sh
-npx @madhankumar028/thirdeye --base main --host tailscale
+thirdeye --base main --host tailscale
 ```
 
 thirdeye binds only to your computer's Tailscale address (100.x.y.z) and
