@@ -1,6 +1,6 @@
 ---
 description: Explain your uncommitted changes in plain words and open them in thirdeye for review, or read the comments the reviewer sent back
-allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git rev-parse:*), Bash(date:*), Bash(ls:*), Bash(thirdeye:*), Bash(npx:*), Bash(node:*), Read, Write
+allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git rev-parse:*), Bash(date:*), Bash(ls:*), Bash(thirdeye:*), Bash(node:*), Read, Write
 ---
 
 You wrote or changed code in this repository. The person who asked for it will now review it with thirdeye
@@ -54,7 +54,7 @@ file first, and complains about a missing one, which is fine).
      change has no visible effect (a refactor), say that plainly.
    - Finish all your edits **before** writing the file: a note is marked "out of date" if its file is edited afterwards.
 4. Start thirdeye in the background (use Bash with `run_in_background`), from the repository root:
-   - `thirdeye` if it is installed; otherwise `npx -y @madhankumar028/thirdeye`.
+   - `thirdeye` if it is installed. If the command is not found, do not try to download it: tell the reviewer to install it from https://github.com/madhankumar028/thirdeye (the README's Install section), then stop.
    - If this repository *is* thirdeye (it has `src/cli.ts`), run `node dist/cli.js` instead (build first with `npm run build` if `dist/` is missing).
    - thirdeye needs Node 20.19 or newer.
    Read its output for the address (it prints `open: http://127.0.0.1:<port>/`).
