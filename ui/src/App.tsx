@@ -11,6 +11,7 @@ import { ReviewBody } from './components/ReviewBody';
 import { ReviewSummaries } from './components/ReviewSummaries';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { VerdictStrip } from './components/VerdictStrip';
 import { useFileRenderer } from './hooks/useFileRenderer';
 import { useFindingComments } from './hooks/useFindingComments';
 import { useFolding } from './hooks/useFolding';
@@ -143,6 +144,7 @@ export function App() {
                 commentCounts={rc.commentCounts}
                 problemCounts={results.problemCounts}
                 onSelect={nav.selectFile}
+                verdict={<VerdictStrip diff={diff} results={results} />}
               >
                 {summaries}
               </PhoneOverview>

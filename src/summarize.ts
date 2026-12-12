@@ -1,4 +1,4 @@
-import type { FileDiff } from './types.js';
+import type { ChecksResult, DiffResponse, FileDiff, Severity, TestsResult } from './types.js';
 
 // One plain sentence or two per changed file, built from facts thirdeye already
 // has. Fixed templates, no model: it only says what the diff and the React and
@@ -179,4 +179,60 @@ export function uiOverview(all: FileDiff[]): UiOverview {
   const headline = bits.length ? `${capital(bits.join(', '))}.` : '';
 
   return { headline, checks, changed, added: [...groups].map(([path, names]) => ({ path, names })), removed };
+}
+
+// ---- the one-line verdict at the top of a review ------------------------------------------------------------
+
+export type VerdictTone = 'attention' | 'look' | 'quiet';
+
+export interface Verdict {
+  tone: VerdictTone;
+  headline: string;
+  /** Short facts, most important first, e.g. "2 high flags". */
+  parts: string[];
+}
+
+/** What a diff and thirdeye's own results add up to. Counts only: it never says a change is correct. */
+export function reviewVerdict(diff: DiffResponse, tests: TestsResult | null, checks: ChecksResult | null): Verdict {
+  const flags = [...(diff.risks ?? []), ...diff.files.flatMap((f) => f.risks ?? [])];
+  const security = diff.files.flatMap((f) => f.security ?? []);
+  const count = (list: { severity: Severity }[], s: Severity) => list.filter((x) => x.severity === s).length;
+  const parts: string[] = [];
+  let attention = false;
+
+  const high = count(flags, 'high');
+  const medium = count(flags, 'medium');
+  const low = count(flags, 'low');
+  if (high) parts.push(`${high} high flag${high === 1 ? '' : 's'}`);
+  if (medium) parts.push(`${medium} medium flag${medium === 1 ? '' : 's'}`);
+  if (low) parts.push(`${low} low flag${low === 1 ? '' : 's'}`);
+  if (security.length) parts.push(`${security.length} security finding${security.length === 1 ? '' : 's'}`);
+  attention = high > 0 || count(security, 'high') > 0;
+
+  const test = testPart(tests);
+  if (test) {
+    parts.unshift(test.text);
+    attention = attention || test.bad;
+  }
+  if (checks?.status === 'done' && checks.problems.length) {
+    parts.push(`${checks.problems.length} new type/lint problem${checks.problems.length === 1 ? '' : 's'}`);
+    attention = true;
+  }
+
+  const anything = flags.length + security.length > 0;
+  if (attention) return { tone: 'attention', headline: 'Look at these first', parts };
+  if (anything || parts.length) return { tone: 'look', headline: 'Worth a look', parts };
+  return { tone: 'quiet', headline: 'Nothing flagged', parts: ['fixed rules only: not a proof the change is correct'] };
+}
+
+function testPart(tests: TestsResult | null): { text: string; bad: boolean } | null {
+  if (!tests || tests.status === 'disabled') return null;
+  if (tests.status === 'running') return { text: 'tests running', bad: false };
+  const t = tests.tests;
+  if (t.status === 'failed') return { text: 'tests could not run', bad: false };
+  if (t.verdict === 'regression') return { text: `${t.newlyFailing.length} test${t.newlyFailing.length === 1 ? '' : 's'} newly failing`, bad: true };
+  if (t.verdict === 'unnamed') return { text: 'tests newly failing', bad: true };
+  if (t.verdict === 'flaky') return { text: `${t.flaky.length} flaky test${t.flaky.length === 1 ? '' : 's'}`, bad: false };
+  if (t.verdict === 'already-failing') return { text: 'tests already failing on the base', bad: false };
+  return { text: 'tests pass', bad: false };
 }

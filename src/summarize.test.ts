@@ -114,3 +114,54 @@ test('overview of a change with no React components is empty', () => {
   const ov = uiOverview([file({ path: 'README.md' })]);
   assert.equal(ov.checks.length + ov.changed.length + ov.added.length + ov.removed.length, 0);
 });
+
+import { reviewVerdict } from './summarize.js';
+import type { DiffResponse, RiskFlag, TestsResult } from './types.js';
+
+const riskFlag = (severity: RiskFlag['severity']): RiskFlag => ({ rule: 'r', title: 't', severity, line: 1, snippet: '', advice: 'a' });
+const diffWith = (flags: RiskFlag[], security: { severity: 'high' | 'medium' | 'low' }[] = []): DiffResponse =>
+  ({
+    files: [{ path: 'a.ts', risks: flags, security: security.map((s) => ({ ...s, rule: 's', title: 's', owasp: '', line: 1, snippet: '', advice: '' })) }],
+  }) as unknown as DiffResponse;
+const testsDone = (verdict: string, extra: object = {}): TestsResult =>
+  ({ status: 'done', startedAt: '', finishedAt: '', tests: { status: 'ok', verdict, newlyFailing: ['x', 'y'], flaky: ['z'], ...extra } }) as unknown as TestsResult;
+
+test('verdict: nothing flagged says so without claiming the change is correct', () => {
+  const v = reviewVerdict(diffWith([]), null, null);
+  assert.equal(v.tone, 'quiet');
+  assert.equal(v.headline, 'Nothing flagged');
+  assert.match(v.parts.join(' '), /not a proof/);
+});
+
+test('verdict: medium and low flags are worth a look, high ones need attention', () => {
+  assert.equal(reviewVerdict(diffWith([riskFlag('medium'), riskFlag('low')]), null, null).tone, 'look');
+  const v = reviewVerdict(diffWith([riskFlag('high'), riskFlag('medium'), riskFlag('medium')]), null, null);
+  assert.equal(v.tone, 'attention');
+  assert.deepEqual(v.parts, ['1 high flag', '2 medium flags']);
+});
+
+test('verdict: a high security finding needs attention, a low one does not', () => {
+  assert.equal(reviewVerdict(diffWith([], [{ severity: 'high' }]), null, null).tone, 'attention');
+  const low = reviewVerdict(diffWith([], [{ severity: 'low' }]), null, null);
+  assert.equal(low.tone, 'look');
+  assert.deepEqual(low.parts, ['1 security finding']);
+});
+
+test('verdict: tests that newly fail lead the list and need attention; flaky and running do not', () => {
+  const bad = reviewVerdict(diffWith([riskFlag('low')]), testsDone('regression'), null);
+  assert.equal(bad.tone, 'attention');
+  assert.deepEqual(bad.parts, ['2 tests newly failing', '1 low flag']);
+  assert.equal(reviewVerdict(diffWith([]), testsDone('flaky'), null).tone, 'look');
+  assert.equal(reviewVerdict(diffWith([]), { status: 'running', startedAt: '', command: 'x' }, null).tone, 'look');
+  assert.equal(reviewVerdict(diffWith([]), { status: 'disabled' }, null).tone, 'quiet');
+  const pass = reviewVerdict(diffWith([]), testsDone('clean'), null);
+  assert.equal(pass.tone, 'look');
+  assert.deepEqual(pass.parts, ['tests pass']);
+});
+
+test('verdict: new type or lint problems need attention', () => {
+  const checks = { status: 'done', startedAt: '', finishedAt: '', tools: [], problems: [{}, {}] } as never;
+  const v = reviewVerdict(diffWith([]), null, checks);
+  assert.equal(v.tone, 'attention');
+  assert.deepEqual(v.parts, ['2 new type/lint problems']);
+});

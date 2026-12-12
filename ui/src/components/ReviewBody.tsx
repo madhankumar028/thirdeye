@@ -1,3 +1,4 @@
+import { VerdictStrip } from './VerdictStrip';
 import type { ReactNode } from 'react';
 import type { DiffResponse, FileDiff } from '../../../src/types';
 import type { ReviewComment } from '../comments';
@@ -56,6 +57,7 @@ export function ReviewBody(p: Props) {
         </>
       ) : (
         <>
+          <VerdictStrip diff={diff} results={results} />
           <NotesSummary notes={results.notes} files={diff.files} />
           {p.summaries}
           {diff.files.length > 0 && !p.commentTotal && <p className="tip">Tip: tap a line number to leave a comment on that line.</p>}

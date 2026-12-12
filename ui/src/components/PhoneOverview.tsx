@@ -9,12 +9,14 @@ interface Props {
   commentCounts: Map<string, number>;
   problemCounts: Map<string, [number, number]>;
   onSelect: (path: string | null) => void;
-  /** The summary cards, shown between the totals and the file list. */
+  /** thirdeye's one-line verdict, shown right under the totals. */
+  verdict: ReactNode;
+  /** The summary cards, shown between the verdict and the file list. */
   children: ReactNode;
 }
 
 /** The first page on a phone: totals, thirdeye's findings and the list of files. */
-export function PhoneOverview({ diff, totals, commentTotal, commentCounts, problemCounts, onSelect, children }: Props) {
+export function PhoneOverview({ diff, totals, commentTotal, commentCounts, problemCounts, onSelect, verdict, children }: Props) {
   return (
     <div className="overview">
       <div className="overview-stats">
@@ -27,6 +29,7 @@ export function PhoneOverview({ diff, totals, commentTotal, commentCounts, probl
           <strong>{commentTotal}</strong> comments
         </span>
       </div>
+      {verdict}
       {children}
       <section className="overview-files">
         <h3>Files</h3>

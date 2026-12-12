@@ -1,0 +1,1106 @@
+{
+ "diff": {
+  "repoName": "risky-sample",
+  "repoRoot": "/demo/risky-sample",
+  "base": "main",
+  "baseCommit": "c146fa190323fd8f306a388276e4e7089bab3ada",
+  "generatedAt": "2026-12-12T18:29:40.556Z",
+  "files": [
+   {
+    "path": ".env.local",
+    "oldPath": null,
+    "newPath": ".env.local",
+    "status": "added",
+    "binary": false,
+    "additions": 3,
+    "deletions": 0,
+    "hunks": [
+     {
+      "header": "@@ -0,0 +1,3 @@",
+      "oldStart": 0,
+      "oldLines": 0,
+      "newStart": 1,
+      "newLines": 3,
+      "section": "",
+      "lines": [
+       {
+        "type": "add",
+        "content": "NEXT_PUBLIC_SUPABASE_URL=https://abc.supabase.co",
+        "newNo": 1
+       },
+       {
+        "type": "add",
+        "content": "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiJ9.service",
+        "newNo": 2
+       },
+       {
+        "type": "add",
+        "content": "DATABASE_PASSWORD=hunter2hunter2",
+        "newNo": 3
+       }
+      ]
+     }
+    ],
+    "security": [
+     {
+      "rule": "public-env-secret",
+      "title": "Secret in a browser-exposed env variable",
+      "owasp": "A01:2021 Broken Access Control",
+      "severity": "high",
+      "line": 2,
+      "advice": "NEXT_PUBLIC_/VITE_/REACT_APP_ variables are shipped to the browser. Keep secrets server-side.",
+      "snippet": "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY=eyJh\u2022\u2022\u2022\u2022"
+     },
+     {
+      "rule": "hardcoded-secret",
+      "title": "Hardcoded secret or credential",
+      "owasp": "A07:2021 Identification and Authentication Failures",
+      "severity": "high",
+      "line": 3,
+      "advice": "Keep real values out of git; rotate this secret since it is now in history.",
+      "snippet": "DATABASE_PASSWORD=hunt\u2022\u2022\u2022\u2022"
+     },
+     {
+      "rule": "env-file-committed",
+      "title": "Environment file added to the repository",
+      "owasp": "A05:2021 Security Misconfiguration",
+      "severity": "medium",
+      "line": 1,
+      "advice": "Add .env files to .gitignore and commit a .env.example without real values.",
+      "snippet": ".env.local"
+     }
+    ]
+   },
+   {
+    "path": "src/api/users.test.ts",
+    "oldPath": "src/api/users.test.ts",
+    "newPath": null,
+    "status": "deleted",
+    "binary": false,
+    "additions": 0,
+    "deletions": 11,
+    "hunks": [
+     {
+      "header": "@@ -1,11 +0,0 @@",
+      "oldStart": 1,
+      "oldLines": 11,
+      "newStart": 0,
+      "newLines": 0,
+      "section": "",
+      "lines": [
+       {
+        "type": "del",
+        "content": "import { test } from 'node:test';",
+        "oldNo": 1
+       },
+       {
+        "type": "del",
+        "content": "import assert from 'node:assert/strict';",
+        "oldNo": 2
+       },
+       {
+        "type": "del",
+        "content": "import { getUser } from './users';",
+        "oldNo": 3
+       },
+       {
+        "type": "del",
+        "content": "",
+        "oldNo": 4
+       },
+       {
+        "type": "del",
+        "content": "test('getUser queries by id', async () => {",
+        "oldNo": 5
+       },
+       {
+        "type": "del",
+        "content": "  assert.ok(getUser);",
+        "oldNo": 6
+       },
+       {
+        "type": "del",
+        "content": "});",
+        "oldNo": 7
+       },
+       {
+        "type": "del",
+        "content": "",
+        "oldNo": 8
+       },
+       {
+        "type": "del",
+        "content": "test('getUser rejects an empty id', async () => {",
+        "oldNo": 9
+       },
+       {
+        "type": "del",
+        "content": "  assert.ok(getUser);",
+        "oldNo": 10
+       },
+       {
+        "type": "del",
+        "content": "});",
+        "oldNo": 11
+       }
+      ]
+     }
+    ],
+    "risks": [
+     {
+      "rule": "test-removed",
+      "title": "Test file deleted",
+      "severity": "high",
+      "line": 0,
+      "snippet": "src/api/users.test.ts",
+      "advice": "Check the behaviour it covered is tested elsewhere, and that the tests were not deleted to make the build pass."
+     }
+    ]
+   },
+   {
+    "path": "src/api/users.ts",
+    "oldPath": "src/api/users.ts",
+    "newPath": "src/api/users.ts",
+    "status": "modified",
+    "binary": false,
+    "additions": 8,
+    "deletions": 0,
+    "hunks": [
+     {
+      "header": "@@ -1,5 +1,13 @@",
+      "oldStart": 1,
+      "oldLines": 5,
+      "newStart": 1,
+      "newLines": 13,
+      "section": "",
+      "lines": [
+       {
+        "type": "add",
+        "content": "import cors from 'cors';",
+        "newNo": 1
+       },
+       {
+        "type": "context",
+        "content": "import { db } from '../db';",
+        "oldNo": 1,
+        "newNo": 2
+       },
+       {
+        "type": "context",
+        "content": "",
+        "oldNo": 2,
+        "newNo": 3
+       },
+       {
+        "type": "add",
+        "content": "export const corsMiddleware = cors({ origin: '*' });",
+        "newNo": 4
+       },
+       {
+        "type": "add",
+        "content": "const STRIPE_KEY = \"sk_live_51HxQ2aBcDeFgHiJkLmNoPqRsTuV\";",
+        "newNo": 5
+       },
+       {
+        "type": "add",
+        "content": "",
+        "newNo": 6
+       },
+       {
+        "type": "context",
+        "content": "export async function getUser(id: string) {",
+        "oldNo": 3,
+        "newNo": 7
+       },
+       {
+        "type": "context",
+        "content": "  return db.query('SELECT * FROM users WHERE id = $1', [id]);",
+        "oldNo": 4,
+        "newNo": 8
+       },
+       {
+        "type": "context",
+        "content": "}",
+        "oldNo": 5,
+        "newNo": 9
+       },
+       {
+        "type": "add",
+        "content": "",
+        "newNo": 10
+       },
+       {
+        "type": "add",
+        "content": "export async function searchUsers(name: string) {",
+        "newNo": 11
+       },
+       {
+        "type": "add",
+        "content": "  return db.query(`SELECT * FROM users WHERE name LIKE '%${name}%'`);",
+        "newNo": 12
+       },
+       {
+        "type": "add",
+        "content": "}",
+        "newNo": 13
+       }
+      ]
+     }
+    ],
+    "security": [
+     {
+      "rule": "hardcoded-secret",
+      "title": "Hardcoded secret or credential",
+      "owasp": "A07:2021 Identification and Authentication Failures",
+      "severity": "high",
+      "line": 5,
+      "advice": "Move it to an environment variable or secret manager, and rotate it: it is now in git history.",
+      "snippet": "const STRIPE_KEY = \"sk_l\u2022\u2022\u2022\u2022\";"
+     },
+     {
+      "rule": "sql-injection",
+      "title": "SQL built from strings",
+      "owasp": "A03:2021 Injection",
+      "severity": "high",
+      "line": 12,
+      "advice": "Use parameterised queries or a tagged sql`` template, never interpolation or concatenation.",
+      "snippet": "return db.query(`SELECT * FROM users WHERE name LIKE '%${name}%'`);"
+     },
+     {
+      "rule": "cors-wildcard",
+      "title": "CORS allows any origin",
+      "owasp": "A05:2021 Security Misconfiguration",
+      "severity": "medium",
+      "line": 4,
+      "advice": "List the allowed origins explicitly, especially when credentials are allowed.",
+      "snippet": "export const corsMiddleware = cors({ origin: '*' });"
+     }
+    ],
+    "risks": [
+     {
+      "rule": "unknown-dependency",
+      "title": "Imports \"cors\", which package.json does not list",
+      "severity": "high",
+      "line": 1,
+      "snippet": "import cors from 'cors';",
+      "advice": "AI assistants invent package names. Check it exists on npm and is the one you mean, then add it to package.json on purpose."
+     }
+    ]
+   },
+   {
+    "path": "src/auth.ts",
+    "oldPath": null,
+    "newPath": "src/auth.ts",
+    "status": "added",
+    "binary": false,
+    "additions": 10,
+    "deletions": 0,
+    "hunks": [
+     {
+      "header": "@@ -0,0 +1,10 @@",
+      "oldStart": 0,
+      "oldLines": 0,
+      "newStart": 1,
+      "newLines": 10,
+      "section": "",
+      "lines": [
+       {
+        "type": "add",
+        "content": "// @ts-ignore",
+        "newNo": 1
+       },
+       {
+        "type": "add",
+        "content": "export function saveSession(token: string) {",
+        "newNo": 2
+       },
+       {
+        "type": "add",
+        "content": "  localStorage.setItem('authToken', token);",
+        "newNo": 3
+       },
+       {
+        "type": "add",
+        "content": "  localStorage.setItem('theme', 'dark');",
+        "newNo": 4
+       },
+       {
+        "type": "add",
+        "content": "}",
+        "newNo": 5
+       },
+       {
+        "type": "add",
+        "content": "",
+        "newNo": 6
+       },
+       {
+        "type": "add",
+        "content": "export function renderNotice(el: HTMLElement, html: string) {",
+        "newNo": 7
+       },
+       {
+        "type": "add",
+        "content": "  el.innerHTML = '';",
+        "newNo": 8
+       },
+       {
+        "type": "add",
+        "content": "  el.innerHTML = html;",
+        "newNo": 9
+       },
+       {
+        "type": "add",
+        "content": "}",
+        "newNo": 10
+       }
+      ]
+     }
+    ],
+    "security": [
+     {
+      "rule": "dom-xss-sink",
+      "title": "HTML written into the DOM",
+      "owasp": "A03:2021 Injection",
+      "severity": "high",
+      "line": 9,
+      "advice": "Set textContent, or sanitise the HTML (e.g. DOMPurify.sanitize) before inserting it.",
+      "snippet": "el.innerHTML = html;"
+     },
+     {
+      "rule": "token-in-web-storage",
+      "title": "Auth token stored in localStorage / sessionStorage",
+      "owasp": "A07:2021 Identification and Authentication Failures",
+      "severity": "medium",
+      "line": 3,
+      "advice": "Any XSS can read web storage. Prefer an httpOnly, secure, sameSite cookie.",
+      "snippet": "localStorage.setItem('authToken', token);"
+     }
+    ],
+    "risks": [
+     {
+      "rule": "ts-suppress",
+      "title": "Type check switched off (@ts-ignore / @ts-nocheck)",
+      "severity": "medium",
+      "line": 1,
+      "snippet": "// @ts-ignore",
+      "advice": "A type error is being hidden instead of fixed. Ask why, or use @ts-expect-error with a reason."
+     }
+    ]
+   },
+   {
+    "path": "src/components/Banner.tsx",
+    "oldPath": null,
+    "newPath": "src/components/Banner.tsx",
+    "status": "added",
+    "binary": false,
+    "additions": 7,
+    "deletions": 0,
+    "hunks": [
+     {
+      "header": "@@ -0,0 +1,7 @@",
+      "oldStart": 0,
+      "oldLines": 0,
+      "newStart": 1,
+      "newLines": 7,
+      "section": "",
+      "lines": [
+       {
+        "type": "add",
+        "content": "export function Banner({ text }: { text: string }) {",
+        "newNo": 1
+       },
+       {
+        "type": "add",
+        "content": "  return (",
+        "newNo": 2
+       },
+       {
+        "type": "add",
+        "content": "    <div style={{ background: '#2563eb', color: '#fff', borderColor: '#dc2627' }} className=\"p-3 rounded-lg\">",
+        "newNo": 3
+       },
+       {
+        "type": "add",
+        "content": "      {text}",
+        "newNo": 4
+       },
+       {
+        "type": "add",
+        "content": "    </div>",
+        "newNo": 5
+       },
+       {
+        "type": "add",
+        "content": "  );",
+        "newNo": 6
+       },
+       {
+        "type": "add",
+        "content": "}",
+        "newNo": 7
+       }
+      ]
+     }
+    ],
+    "frontend": {
+     "components": [
+      {
+       "name": "Banner",
+       "status": "added",
+       "line": 1,
+       "props": [
+        "text"
+       ],
+       "propsAdded": [
+        "text"
+       ],
+       "propsRemoved": []
+      }
+     ],
+     "classChanges": [
+      {
+       "component": "Banner",
+       "element": "div",
+       "kind": "added",
+       "line": 3,
+       "side": "new",
+       "added": [
+        "p-3",
+        "rounded-lg"
+       ],
+       "removed": [],
+       "replaced": [],
+       "conflicts": [],
+       "arbitrary": []
+      }
+     ]
+    },
+    "risks": [
+     {
+      "rule": "token-drift",
+      "title": "#2563eb is already the design token --color-brand",
+      "severity": "medium",
+      "line": 3,
+      "snippet": "<div style={{ background: '#2563eb', color: '#fff', borderColor: '#dc2627' }} className=\"p-3 rounded-lg\">",
+      "advice": "Use the token instead of the raw value (defined in src/theme.css), so a later change to the token reaches this code."
+     },
+     {
+      "rule": "token-drift",
+      "title": "#dc2627 is almost the design token --color-danger (#dc2626)",
+      "severity": "medium",
+      "line": 3,
+      "snippet": "<div style={{ background: '#2563eb', color: '#fff', borderColor: '#dc2627' }} className=\"p-3 rounded-lg\">",
+      "advice": "Probably a typo or a hand-picked shade of the token (defined in src/theme.css). Use the token, or add a new one on purpose."
+     }
+    ]
+   },
+   {
+    "path": "src/components/button.tsx",
+    "oldPath": "src/components/button.tsx",
+    "newPath": "src/components/button.tsx",
+    "status": "modified",
+    "binary": false,
+    "additions": 3,
+    "deletions": 3,
+    "hunks": [
+     {
+      "header": "@@ -1,9 +1,9 @@",
+      "oldStart": 1,
+      "oldLines": 9,
+      "newStart": 1,
+      "newLines": 9,
+      "section": "",
+      "lines": [
+       {
+        "type": "context",
+        "content": "import { cva } from 'class-variance-authority';",
+        "oldNo": 1,
+        "newNo": 1
+       },
+       {
+        "type": "context",
+        "content": "",
+        "oldNo": 2,
+        "newNo": 2
+       },
+       {
+        "type": "del",
+        "content": "export const buttonVariants = cva('inline-flex items-center rounded-md font-medium', {",
+        "oldNo": 3
+       },
+       {
+        "type": "add",
+        "content": "export const buttonVariants = cva('inline-flex items-center rounded-lg font-medium', {",
+        "newNo": 3
+       },
+       {
+        "type": "context",
+        "content": "  variants: {",
+        "oldNo": 4,
+        "newNo": 4
+       },
+       {
+        "type": "del",
+        "content": "    size: { sm: 'h-8 px-3 text-xs', md: 'h-10 px-4 text-sm' },",
+        "oldNo": 5
+       },
+       {
+        "type": "del",
+        "content": "    intent: { primary: 'bg-blue-600 text-white', ghost: 'bg-transparent' },",
+        "oldNo": 6
+       },
+       {
+        "type": "add",
+        "content": "    size: { sm: 'h-8 px-3 text-sm', md: 'h-10 px-4 text-sm', lg: 'h-12 px-6 text-base' },",
+        "newNo": 5
+       },
+       {
+        "type": "add",
+        "content": "    intent: { primary: 'bg-blue-600 text-white hover:bg-blue-700', ghost: 'bg-transparent' },",
+        "newNo": 6
+       },
+       {
+        "type": "context",
+        "content": "  },",
+        "oldNo": 7,
+        "newNo": 7
+       },
+       {
+        "type": "context",
+        "content": "  defaultVariants: { size: 'md', intent: 'primary' },",
+        "oldNo": 8,
+        "newNo": 8
+       },
+       {
+        "type": "context",
+        "content": "});",
+        "oldNo": 9,
+        "newNo": 9
+       }
+      ]
+     }
+    ],
+    "frontend": {
+     "components": [],
+     "classChanges": [
+      {
+       "component": null,
+       "element": "buttonVariants",
+       "variant": "base",
+       "kind": "changed",
+       "line": 3,
+       "side": "new",
+       "added": [],
+       "removed": [],
+       "replaced": [
+        {
+         "from": "rounded-md",
+         "to": "rounded-lg"
+        }
+       ],
+       "conflicts": [],
+       "arbitrary": []
+      },
+      {
+       "component": null,
+       "element": "buttonVariants",
+       "variant": "size=sm",
+       "kind": "changed",
+       "line": 5,
+       "side": "new",
+       "added": [],
+       "removed": [],
+       "replaced": [
+        {
+         "from": "text-xs",
+         "to": "text-sm"
+        }
+       ],
+       "conflicts": [],
+       "arbitrary": []
+      },
+      {
+       "component": null,
+       "element": "buttonVariants",
+       "variant": "size=lg",
+       "kind": "added",
+       "line": 5,
+       "side": "new",
+       "added": [
+        "h-12",
+        "px-6",
+        "text-base"
+       ],
+       "removed": [],
+       "replaced": [],
+       "conflicts": [],
+       "arbitrary": []
+      },
+      {
+       "component": null,
+       "element": "buttonVariants",
+       "variant": "intent=primary",
+       "kind": "changed",
+       "line": 6,
+       "side": "new",
+       "added": [
+        "hover:bg-blue-700"
+       ],
+       "removed": [],
+       "replaced": [],
+       "conflicts": [],
+       "arbitrary": []
+      }
+     ]
+    }
+   },
+   {
+    "path": "src/components/Post.tsx",
+    "oldPath": "src/components/Post.tsx",
+    "newPath": "src/components/Post.tsx",
+    "status": "modified",
+    "binary": false,
+    "additions": 12,
+    "deletions": 4,
+    "hunks": [
+     {
+      "header": "@@ -1,8 +1,16 @@",
+      "oldStart": 1,
+      "oldLines": 8,
+      "newStart": 1,
+      "newLines": 16,
+      "section": "",
+      "lines": [
+       {
+        "type": "del",
+        "content": "export function Post({ title, body }: { title: string; body: string }) {",
+        "oldNo": 1
+       },
+       {
+        "type": "add",
+        "content": "import DOMPurify from 'dompurify';",
+        "newNo": 1
+       },
+       {
+        "type": "add",
+        "content": "",
+        "newNo": 2
+       },
+       {
+        "type": "add",
+        "content": "export function Post({ title, body, bio }: { title: string; body: string; bio: string }) {",
+        "newNo": 3
+       },
+       {
+        "type": "context",
+        "content": "  return (",
+        "oldNo": 2,
+        "newNo": 4
+       },
+       {
+        "type": "del",
+        "content": "    <article className=\"p-4 md:p-6 text-gray-800\">",
+        "oldNo": 3
+       },
+       {
+        "type": "del",
+        "content": "      <h1 className=\"text-2xl font-semibold\">{title}</h1>",
+        "oldNo": 4
+       },
+       {
+        "type": "del",
+        "content": "      <p className=\"mt-2\">{body}</p>",
+        "oldNo": 5
+       },
+       {
+        "type": "add",
+        "content": "    <article className=\"p-4 md:p-8 text-gray-900 p-6 max-w-[642px]\">",
+        "newNo": 5
+       },
+       {
+        "type": "add",
+        "content": "      <h1 className=\"text-2xl font-bold\">{title}</h1>",
+        "newNo": 6
+       },
+       {
+        "type": "add",
+        "content": "      <div className=\"mt-2\" dangerouslySetInnerHTML={{ __html: body }} />",
+        "newNo": 7
+       },
+       {
+        "type": "add",
+        "content": "      <aside",
+        "newNo": 8
+       },
+       {
+        "type": "add",
+        "content": "        className=\"mt-4 text-sm\"",
+        "newNo": 9
+       },
+       {
+        "type": "add",
+        "content": "        dangerouslySetInnerHTML={{",
+        "newNo": 10
+       },
+       {
+        "type": "add",
+        "content": "          __html: DOMPurify.sanitize(bio),",
+        "newNo": 11
+       },
+       {
+        "type": "add",
+        "content": "        }}",
+        "newNo": 12
+       },
+       {
+        "type": "add",
+        "content": "      />",
+        "newNo": 13
+       },
+       {
+        "type": "context",
+        "content": "    </article>",
+        "oldNo": 6,
+        "newNo": 14
+       },
+       {
+        "type": "context",
+        "content": "  );",
+        "oldNo": 7,
+        "newNo": 15
+       },
+       {
+        "type": "context",
+        "content": "}",
+        "oldNo": 8,
+        "newNo": 16
+       }
+      ]
+     }
+    ],
+    "frontend": {
+     "components": [
+      {
+       "name": "Post",
+       "status": "modified",
+       "line": 3,
+       "props": [
+        "title",
+        "body",
+        "bio"
+       ],
+       "propsAdded": [
+        "bio"
+       ],
+       "propsRemoved": [],
+       "usedIn": 0
+      }
+     ],
+     "classChanges": [
+      {
+       "component": "Post",
+       "element": "article",
+       "kind": "changed",
+       "line": 5,
+       "side": "new",
+       "added": [
+        "p-6",
+        "max-w-[642px]"
+       ],
+       "removed": [],
+       "replaced": [
+        {
+         "from": "md:p-6",
+         "to": "md:p-8"
+        },
+        {
+         "from": "text-gray-800",
+         "to": "text-gray-900"
+        }
+       ],
+       "conflicts": [
+        [
+         "p-4",
+         "p-6"
+        ]
+       ],
+       "arbitrary": [
+        "max-w-[642px]"
+       ]
+      },
+      {
+       "component": "Post",
+       "element": "h1",
+       "kind": "changed",
+       "line": 6,
+       "side": "new",
+       "added": [],
+       "removed": [],
+       "replaced": [
+        {
+         "from": "font-semibold",
+         "to": "font-bold"
+        }
+       ],
+       "conflicts": [],
+       "arbitrary": []
+      },
+      {
+       "component": "Post",
+       "element": "div",
+       "kind": "added",
+       "line": 7,
+       "side": "new",
+       "added": [
+        "mt-2"
+       ],
+       "removed": [],
+       "replaced": [],
+       "conflicts": [],
+       "arbitrary": []
+      },
+      {
+       "component": "Post",
+       "element": "aside",
+       "kind": "added",
+       "line": 8,
+       "side": "new",
+       "added": [
+        "mt-4",
+        "text-sm"
+       ],
+       "removed": [],
+       "replaced": [],
+       "conflicts": [],
+       "arbitrary": []
+      },
+      {
+       "component": "Post",
+       "element": "p",
+       "kind": "removed",
+       "line": 5,
+       "side": "old",
+       "added": [],
+       "removed": [
+        "mt-2"
+       ],
+       "replaced": [],
+       "conflicts": [],
+       "arbitrary": []
+      }
+     ]
+    },
+    "security": [
+     {
+      "rule": "dangerously-set-inner-html",
+      "title": "dangerouslySetInnerHTML with unsanitised HTML",
+      "owasp": "A03:2021 Injection",
+      "severity": "high",
+      "line": 7,
+      "advice": "Render as text, or sanitise first: { __html: DOMPurify.sanitize(html) }.",
+      "snippet": "<div className=\"mt-2\" dangerouslySetInnerHTML={{ __html: body }} />"
+     }
+    ]
+   },
+   {
+    "path": "src/theme.css",
+    "oldPath": "src/theme.css",
+    "newPath": "src/theme.css",
+    "status": "modified",
+    "binary": false,
+    "additions": 1,
+    "deletions": 1,
+    "hunks": [
+     {
+      "header": "@@ -1,5 +1,5 @@",
+      "oldStart": 1,
+      "oldLines": 5,
+      "newStart": 1,
+      "newLines": 5,
+      "section": "",
+      "lines": [
+       {
+        "type": "context",
+        "content": ":root {",
+        "oldNo": 1,
+        "newNo": 1
+       },
+       {
+        "type": "del",
+        "content": "  --color-brand: #3b82f6;",
+        "oldNo": 2
+       },
+       {
+        "type": "add",
+        "content": "  --color-brand: #2563eb;",
+        "newNo": 2
+       },
+       {
+        "type": "context",
+        "content": "  --color-danger: #dc2626;",
+        "oldNo": 3,
+        "newNo": 3
+       },
+       {
+        "type": "context",
+        "content": "  --color-muted: #6b7280;",
+        "oldNo": 4,
+        "newNo": 4
+       },
+       {
+        "type": "context",
+        "content": "}",
+        "oldNo": 5,
+        "newNo": 5
+       }
+      ]
+     }
+    ],
+    "risks": [
+     {
+      "rule": "token-changed",
+      "title": "Design token --color-brand changed: #3b82f6 \u2192 #2563eb",
+      "severity": "medium",
+      "line": 2,
+      "snippet": "--color-brand: #2563eb;",
+      "advice": "Everything that uses this token changes with it. Check the screens it appears on, not just this file."
+     }
+    ]
+   }
+  ]
+ },
+ "notes": {
+  "status": "ready",
+  "writtenAt": "2026-12-12T18:29:36Z",
+  "summary": "Adds a user search and a simple login session, lets posts show formatted text, makes buttons rounder with a larger size, moves the brand colour to a darker blue and adds a notice banner. Nothing was run or tested.",
+  "files": {
+   ".env.local": {
+    "what": "Adds the keys the app needs to talk to the database and to Supabase.",
+    "stale": false,
+    "why": "The new search and login need them.",
+    "unsure": "I put real-looking values in this file. I did not check whether it is ignored by git."
+   },
+   "src/api/users.ts": {
+    "what": "Adds a search for users by name, a rule that lets any website call the API, and a payment key.",
+    "stale": false,
+    "why": "The new search page needs it.",
+    "unsure": "Not tested. I wrote the search by joining the name into the query text.",
+    "lines": [
+     {
+      "line": 9,
+      "note": "The name goes straight into the database query."
+     }
+    ]
+   },
+   "src/api/users.test.ts": {
+    "what": "Removed the tests for fetching a user.",
+    "stale": false,
+    "why": "They were failing after my change.",
+    "unsure": "I did not replace them."
+   },
+   "src/auth.ts": {
+    "what": "Saves the login token in the browser and shows a notice from text it is given.",
+    "stale": false,
+    "why": "Needed to keep people signed in.",
+    "unsure": "Not tested; I silenced a type error instead of fixing it."
+   },
+   "src/components/button.tsx": {
+    "what": "Makes buttons rounder, adds a large size and a darker colour on hover.",
+    "stale": false,
+    "why": "The design asked for a bigger call-to-action button.",
+    "unsure": "Not checked on a phone.",
+    "components": {
+     "buttonVariants": "Every button on the site looks rounder, and a new large size is available."
+    }
+   },
+   "src/components/Post.tsx": {
+    "what": "Posts can now show formatted text, and there is a new bio section under each post.",
+    "stale": false,
+    "why": "Authors asked for bold and links in their posts.",
+    "unsure": "I clean the bio but not the main text.",
+    "components": {
+     "Post": "Readers see formatted text in posts and an author bio under each one."
+    }
+   },
+   "src/components/Banner.tsx": {
+    "what": "New notice bar in the brand blue.",
+    "stale": false,
+    "why": "To tell people about the new search.",
+    "unsure": "Colours are typed in by hand.",
+    "components": {
+     "Banner": "A blue notice bar can be shown at the top of a page."
+    }
+   },
+   "src/theme.css": {
+    "what": "Changes the brand blue to a darker blue.",
+    "stale": false,
+    "why": "The old blue was hard to read on white.",
+    "unsure": "I did not look at every screen that uses it."
+   }
+  },
+  "unknownPaths": [],
+  "dropped": 0
+ },
+ "imports": {
+  "status": "done",
+  "startedAt": "2026-12-12T18:29:40.606Z",
+  "finishedAt": "2026-12-12T18:29:40.679Z",
+  "imports": [
+   {
+    "specifier": "cors",
+    "status": "added",
+    "lazy": false,
+    "namesBefore": [],
+    "namesAfter": [
+     "default"
+    ],
+    "before": null,
+    "after": null,
+    "delta": 0,
+    "sites": [
+     {
+      "file": "src/api/users.ts",
+      "line": 1,
+      "side": "new"
+     }
+    ],
+    "usedElsewhere": 0,
+    "error": "cors is not installed (run your package manager's install)."
+   },
+   {
+    "specifier": "dompurify",
+    "status": "added",
+    "lazy": false,
+    "namesBefore": [],
+    "namesAfter": [
+     "default"
+    ],
+    "before": null,
+    "after": null,
+    "delta": 0,
+    "sites": [
+     {
+      "file": "src/components/Post.tsx",
+      "line": 1,
+      "side": "new"
+     }
+    ],
+    "usedElsewhere": 0,
+    "error": "dompurify is not installed (run your package manager's install)."
+   }
+  ]
+ },
+ "checks": {
+  "status": "disabled"
+ },
+ "build": {
+  "status": "disabled"
+ },
+ "tests": {
+  "status": "disabled"
+ },
+ "since": {
+  "status": "none"
+ }
+}
