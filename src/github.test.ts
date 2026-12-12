@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -95,7 +95,8 @@ function write(path: string, content: string) {
 }
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'thirdeye-pr-'));
+  // realpath: on macOS tmpdir() is under /var, a symlink to /private/var, and git reports the real path.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'thirdeye-pr-')));
   const remote = join(dir, 'remote.git');
   const author = join(dir, 'author');
   const clone = join(dir, 'clone');

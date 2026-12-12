@@ -175,7 +175,7 @@ function runNode(script: string, args: string[], cwd: string): Promise<Exec> {
           fail(new Error(`timed out after ${TIMEOUT_MS / 1000}s`));
           return;
         }
-        const code = err ? (typeof err.code === 'number' ? err.code : 1) : 0;
+        const code = exitCode(err);
         ok({ code, stdout, stderr });
       },
     );
@@ -421,4 +421,10 @@ export async function runChecks(
     await Promise.all([base?.dispose(), head?.dispose()]);
     if (scratchDir) await rm(await scratchDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/** The exit code of a finished command: 0 when it succeeded, 1 when it failed without a numeric code. */
+function exitCode(err: { code?: unknown } | null): number {
+  if (!err) return 0;
+  return typeof err.code === 'number' ? err.code : 1;
 }

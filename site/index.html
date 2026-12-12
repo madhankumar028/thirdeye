@@ -202,14 +202,13 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;
       <div class="cols">
         <div>
           <h3 class="k">1. Install</h3>
-          <p class="note"><b>Early access.</b> thirdeye is not on npm yet. Install it from the public source repository; it takes about a minute.</p>
-          <div class="term"><div class="bar"><span>Install from source</span><button class="copy" type="button" data-copy="install">Copy</button></div>
+          <div class="term"><div class="bar"><span>Install</span><button class="copy" type="button" data-copy="install">Copy</button></div>
 <pre id="install">git clone https://github.com/madhankumar028/thirdeye.git
 cd thirdeye
 npm ci
 npm run build
 npm install -g .</pre></div>
-          <p style="color:var(--muted);font-size:15px;margin:0 0 24px">Once it's published, this becomes <code>npm i -g @madhankumar028/thirdeye</code> or <code>npx @madhankumar028/thirdeye</code>.</p>
+          <p style="color:var(--muted);font-size:15px;margin:0 0 24px">That puts the <code>thirdeye</code> command on your PATH. Update later with <code>git pull</code>, <code>npm ci</code> and <code>npm run build</code>.</p>
 
           <h3 class="k">2. Review your agent's work</h3>
           <div class="term"><div class="bar"><span>In the repo your agent changed</span><button class="copy" type="button" data-copy="run">Copy</button></div>
@@ -223,7 +222,15 @@ thirdeye --base main
 thirdeye https://github.com/acme/shop/pull/42</pre></div>
           <p style="color:var(--muted);font-size:15px;margin:-4px 0 24px">For a pull request, run it inside a clone of the repo to also get bundle size; thirdeye fetches the PR's commits without checking anything out. Anywhere else it reads the PR through the GitHub API.</p>
 
-          <h3 class="k">3. Review on your phone</h3>
+          <h3 class="k">3. Review inside your Claude Code session</h3>
+          <p style="color:var(--muted);margin:0 0 12px;font-size:15px">Copy <code>.claude/commands/review-changes.md</code> from the thirdeye repository into your project's <code>.claude/commands/</code>. Then, in the session where Claude wrote the code:</p>
+          <ol style="color:var(--muted);font-size:15px;margin:0 0 24px;padding-left:20px">
+            <li>Run <code>/review-changes</code>. Claude explains each changed file in plain words and opens thirdeye.</li>
+            <li>Read the flags, leave comments on lines, then click <b>Send to agent</b>.</li>
+            <li>Run <code>/review-changes</code> again. Claude fixes what you asked, and the <b>Since last review</b> tab shows only what it changed.</li>
+          </ol>
+
+          <h3 class="k">4. Review on your phone</h3>
           <p style="color:var(--muted);margin:0 0 12px;font-size:15px">Install <a href="https://tailscale.com/download">Tailscale</a> on your computer and phone, sign both in to the same tailnet, then:</p>
           <div class="term"><div class="bar"><span>Serve on your Tailscale address</span><button class="copy" type="button" data-copy="ts">Copy</button></div>
 <pre id="ts">thirdeye --base main --host tailscale</pre></div>
@@ -241,6 +248,7 @@ thirdeye https://github.com/acme/shop/pull/42</pre></div>
               <tr><td><code>--host &lt;addr&gt;</code></td><td>Address to bind. Default <code>127.0.0.1</code>. Use <code>tailscale</code> for your tailnet address, or <code>0.0.0.0</code> for every network (not recommended).</td></tr>
               <tr><td><code>--build &lt;cmd&gt;</code></td><td>Also build the base and the change, in temporary copies of the repo, and compare output sizes. Runs <code>&lt;cmd&gt;</code> (e.g. <code>"npm run build"</code>) through your shell. Off by default.</td></tr>
               <tr><td><code>--build-dir &lt;dir&gt;</code></td><td>Where the build writes. Default: the first of <code>.next/static</code>, <code>dist</code>, <code>build</code>, <code>out</code>.</td></tr>
+              <tr><td><code>--test &lt;cmd&gt;</code></td><td>Also run your tests on the base and on the change, in temporary copies, and list the tests that fail now but passed before. Runs <code>&lt;cmd&gt;</code> (e.g. <code>"npm test"</code>) through your shell. Off by default.</td></tr>
               <tr><td><code>-v, --version</code></td><td>Print the version.</td></tr>
               <tr><td><code>-h, --help</code></td><td>Show help.</td></tr>
             </tbody>
@@ -296,7 +304,6 @@ thirdeye https://github.com/acme/shop/pull/42</pre></div>
       <details><summary>Does thirdeye replace Cursor or Claude Code?</summary><p>No. Your agent writes the code; thirdeye is where you review it. It works with any agent that changes files in a git repo, and the exported prompt goes straight back to that agent.</p></details>
       <details><summary>Which files does it understand?</summary><p>Every text file gets a diff. React and Tailwind analysis covers <code>.jsx</code>, <code>.tsx</code>, <code>.js</code>, <code>.mjs</code> and <code>.cjs</code>. Security checks run on added lines in code files and on committed <code>.env</code> files.</p></details>
       <details><summary>Can it review a pull request?</summary><p>Yes: <code>thirdeye https://github.com/owner/repo/pull/42</code>. It reads the PR with the GitHub CLI and never posts anything back. Inside a clone of the repo you get everything, including bundle size; elsewhere it reads the PR through the GitHub API. Handy when your agents deliver their work as PRs.</p></details>
-      <details><summary>Is it on npm?</summary><p>Not yet. For now, install it from source (see Get started). Once it's published, <code>npx @madhankumar028/thirdeye</code> will work with nothing to install.</p></details>
       <details><summary>On a Mac, <code>git clone</code> fails with an Xcode error</summary><p>That's the Mac's <code>git</code> shim pointing at a broken Xcode. Run <code>sudo xcode-select --switch /Library/Developer/CommandLineTools</code> (after <code>xcode-select --install</code> if that folder is missing), or download the repository as a zip from GitHub instead.</p></details>
       <details><summary>Where are my comments stored?</summary><p>In your browser's local storage, keyed by repository and base. They stay until you delete them from the export dialog.</p></details>
       <details><summary>Is the demo real?</summary><p>Yes. It's the actual thirdeye UI, loaded with a saved diff from a sample repo that has React, Tailwind and security changes. Comments you add there stay in your browser.</p></details>

@@ -26,8 +26,13 @@ export function externalIPv4(ifaces: Interfaces = networkInterfaces()): Address[
     }
   }
   // A CGNAT address on an interface named like Tailscale's is the surest match.
-  const rank = (a: Address) => (a.tailscale ? (/tailscale|utun/i.test(a.iface) ? 0 : 1) : 2);
   return out.sort((a, b) => rank(a) - rank(b));
+}
+
+/** Lower sorts first: a Tailscale address on an interface named like Tailscale's, then any Tailscale address, then the rest. */
+function rank(a: Address): number {
+  if (!a.tailscale) return 2;
+  return /tailscale|utun/i.test(a.iface) ? 0 : 1;
 }
 
 /** The address to bind for `--host tailscale`, or null when Tailscale is not up. */

@@ -54,18 +54,74 @@ kw('isolation', 'isolate isolation-auto');
 
 // Prefix families whose value decides the property: [prefix, test(value) → group suffix].
 type Rule = [string, (v: string) => string];
+
+/** The group of the first pattern that matches the value, or `otherwise`. */
+const pick = (v: string, table: [RegExp, string][], otherwise: string): string => table.find(([re]) => re.test(v))?.[1] ?? otherwise;
+/** A colour value is "color"; any other value is looked up in the table. */
+const colorOr = (v: string, table: [RegExp, string][], otherwise: string): string => (isColor(v) ? 'color' : pick(v, table, otherwise));
+
 const byValue: Rule[] = [
-  ['text', (v) => (isColor(v) ? 'color' : /^(left|center|right|justify|start|end)$/.test(v) ? 'align' : /^(wrap|nowrap|balance|pretty)$/.test(v) ? 'wrap' : v.startsWith('[') ? 'size' : SIZE_WORD.test(v) ? 'size' : 'other')],
+  [
+    'text',
+    (v) =>
+      colorOr(
+        v,
+        [
+          [/^(left|center|right|justify|start|end)$/, 'align'],
+          [/^(wrap|nowrap|balance|pretty)$/, 'wrap'],
+          [/^\[/, 'size'],
+          [SIZE_WORD, 'size'],
+        ],
+        'other',
+      ),
+  ],
   ['font', (v) => (/^(thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[\d+\])$/.test(v) ? 'weight' : 'family')],
-  ['bg', (v) => (isColor(v) ? 'color' : /^(fixed|local|scroll)$/.test(v) ? 'attachment' : /^(auto|cover|contain)$/.test(v) ? 'size' : /^(repeat|no-repeat|repeat-x|repeat-y|repeat-round|repeat-space)$/.test(v) ? 'repeat' : /^(bottom|center|left|left-bottom|left-top|right|right-bottom|right-top|top)$/.test(v) ? 'position' : /^(none|gradient-to-|linear-|radial|conic)/.test(v) ? 'image' : 'other')],
-  ['border', (v) => (isColor(v) ? 'color' : /^(solid|dashed|dotted|double|hidden|none)$/.test(v) ? 'style' : /^(\d+|\[\d+px\])$/.test(v) ? 'width' : /^(collapse|separate)$/.test(v) ? 'collapse' : 'other')],
-  ['ring', (v) => (isColor(v) ? 'color' : /^(\d+|inset|\[\d+px\])$/.test(v) ? 'width' : 'other')],
-  ['outline', (v) => (isColor(v) ? 'color' : /^\d+$/.test(v) ? 'width' : 'style')],
+  [
+    'bg',
+    (v) =>
+      colorOr(
+        v,
+        [
+          [/^(fixed|local|scroll)$/, 'attachment'],
+          [/^(auto|cover|contain)$/, 'size'],
+          [/^(repeat|no-repeat|repeat-x|repeat-y|repeat-round|repeat-space)$/, 'repeat'],
+          [/^(bottom|center|left|left-bottom|left-top|right|right-bottom|right-top|top)$/, 'position'],
+          [/^(none|gradient-to-|linear-|radial|conic)/, 'image'],
+        ],
+        'other',
+      ),
+  ],
+  [
+    'border',
+    (v) =>
+      colorOr(
+        v,
+        [
+          [/^(solid|dashed|dotted|double|hidden|none)$/, 'style'],
+          [/^(\d+|\[\d+px\])$/, 'width'],
+          [/^(collapse|separate)$/, 'collapse'],
+        ],
+        'other',
+      ),
+  ],
+  ['ring', (v) => colorOr(v, [[/^(\d+|inset|\[\d+px\])$/, 'width']], 'other')],
+  ['outline', (v) => colorOr(v, [[/^\d+$/, 'width']], 'style')],
   ['shadow', (v) => (isColor(v) ? 'color' : 'size')],
-  ['decoration', (v) => (isColor(v) ? 'color' : /^\d+$/.test(v) ? 'thickness' : 'style')],
+  ['decoration', (v) => colorOr(v, [[/^\d+$/, 'thickness']], 'style')],
   ['divide', (v) => (isColor(v) ? 'color' : 'width')],
   ['stroke', (v) => (isColor(v) ? 'color' : 'width')],
-  ['flex', (v) => (/^(row|row-reverse|col|col-reverse)$/.test(v) ? 'direction' : /^(wrap|wrap-reverse|nowrap)$/.test(v) ? 'wrap' : 'grow-shrink')],
+  [
+    'flex',
+    (v) =>
+      pick(
+        v,
+        [
+          [/^(row|row-reverse|col|col-reverse)$/, 'direction'],
+          [/^(wrap|wrap-reverse|nowrap)$/, 'wrap'],
+        ],
+        'grow-shrink',
+      ),
+  ],
 ];
 
 // Prefixes where any value sets the same property (longest first when matching).

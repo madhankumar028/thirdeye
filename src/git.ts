@@ -5,7 +5,9 @@ import { promisify } from 'node:util';
 import { parseUnifiedDiff } from './diff-parser.js';
 import { analyzeFrontend, isFrontendFile } from './frontend.js';
 import { currentRepo, fetchFile, fetchMergeBase, fetchPr, fetchPrDiff, findRemote, parseRemotes, type PrRef, type RepoRef } from './github.js';
+import { diffRisks, RepoFiles, scanRisks } from './ai-risks.js';
 import { scanSecurity } from './security.js';
+import { tokensFromCss, tokensFromTailwindConfig, type Token, type TokenSet } from './tokens.js';
 import type { DiffResponse, FileDiff, PullRequestInfo } from './types.js';
 
 const run = promisify(execFile);
@@ -13,7 +15,7 @@ const MAX_BUFFER = 256 * 1024 * 1024;
 
 // Normalise output regardless of the user's git config (colour, external
 // diff tools, mnemonic/no prefixes, quoted non-ASCII paths).
-const DIFF_FLAGS = [
+export const DIFF_FLAGS = [
   '--no-color',
   '--no-ext-diff',
   '--src-prefix=a/',
@@ -23,7 +25,7 @@ const DIFF_FLAGS = [
 
 export class GitError extends Error {}
 
-async function git(cwd: string, args: string[], okCodes: number[] = [0]): Promise<string> {
+export async function git(cwd: string, args: string[], okCodes: number[] = [0]): Promise<string> {
   try {
     const { stdout } = await run('git', ['-c', 'core.quotePath=false', ...args], {
       cwd,
@@ -127,7 +129,8 @@ export interface Loaded {
  * Add React insights to changed JS/JSX/TSX files and security findings to
  * every changed text file.
  */
-async function addInsights(files: FileDiff[], readOld: Reader, readNew: Reader) {
+async function addInsights(files: FileDiff[], readOld: Reader, readNew: Reader, tokens?: TokenSet) {
+  const repoFiles = new RepoFiles(readNew);
   await limit(files, 8, async (f) => {
     if (f.binary) return;
     const frontend = isFrontendFile(f.path);
@@ -139,7 +142,48 @@ async function addInsights(files: FileDiff[], readOld: Reader, readNew: Reader) 
     }
     const findings = scanSecurity(f, newCode);
     if (findings.length) f.security = findings;
+    const risks = await scanRisks(f, newCode, repoFiles, tokens);
+    if (risks.length) f.risks = risks;
   });
+}
+
+/**
+ * How far a change reaches: for each changed or removed component, count the other source files that mention its
+ * name (a plain word search over tracked and new files, no build). Local reviews only; a pull request's files are
+ * not what is checked out.
+ */
+async function addUsage(root: string, files: FileDiff[]) {
+  const targets = files
+    .flatMap((f) => (f.frontend?.components ?? []).filter((c) => c.status !== 'added').map((c) => ({ f, c })))
+    .slice(0, 40);
+  await limit(targets, 6, async ({ f, c }) => {
+    const out = await git(root, ['grep', '--untracked', '-l', '-w', '-F', '-e', c.name, '--', '*.tsx', '*.jsx', '*.ts', '*.js'], [0, 1]).catch(() => null);
+    if (out === null) return;
+    const own = new Set([f.path, f.oldPath ?? '']);
+    c.usedIn = out.split('\n').filter((p) => p && !own.has(p)).length;
+  });
+}
+
+const TOKEN_FILE_LIMIT = 40;
+const TOKEN_FILE_BYTES = 300_000;
+const NOT_TOKEN_SOURCE = /(^|\/)(node_modules|dist|build|out|vendor|\.next|coverage)\/|\.min\.css$/;
+
+/**
+ * The design tokens the project defines: colour custom properties in its stylesheets and the colours in
+ * tailwind.config. Read from the working tree (tracked and new files) in a local review; a pull request's
+ * files are not what is checked out, so a PR gets none.
+ */
+async function loadTokens(root: string): Promise<TokenSet> {
+  const out = await git(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '*.css', '*.scss', '*.sass', '*.less', '*tailwind.config.*']).catch(() => '');
+  const paths = out.split('\0').filter((p) => p && !NOT_TOKEN_SOURCE.test(p)).slice(0, TOKEN_FILE_LIMIT);
+  const colors: Token[] = [];
+  await limit(paths, 8, async (p) => {
+    const text = await readFile(join(root, p), 'utf8').catch(() => null);
+    if (text === null || text.length > TOKEN_FILE_BYTES) return;
+    colors.push(...(/tailwind\.config\./.test(p) ? tokensFromTailwindConfig(text, p) : tokensFromCss(text, p)));
+  });
+  colors.sort((a, b) => a.source.localeCompare(b.source) || a.name.localeCompare(b.name));
+  return { colors };
 }
 
 async function limit<T>(items: T[], n: number, fn: (item: T) => Promise<void>): Promise<void> {
@@ -163,8 +207,11 @@ async function finish(
 ): Promise<Loaded> {
   const files = parseUnifiedDiff(text);
   files.sort((a, b) => a.path.localeCompare(b.path));
-  await addInsights(files, source.readOld, source.readNew);
-  return { diff: { ...meta, generatedAt: new Date().toISOString(), files }, source };
+  const tokens = meta.pr ? undefined : await loadTokens(meta.repoRoot);
+  await addInsights(files, source.readOld, source.readNew, tokens);
+  if (!meta.pr) await addUsage(meta.repoRoot, files);
+  const risks = diffRisks(files);
+  return { diff: { ...meta, generatedAt: new Date().toISOString(), files, ...(risks.length ? { risks } : {}) }, source };
 }
 
 /** The working tree against HEAD, or against the merge-base with `base`. */

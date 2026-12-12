@@ -29,6 +29,7 @@ export function FileList({ files, activePath, commentCounts, problemCounts, onSe
         const count = commentCounts.get(f.path) ?? 0;
         const reactCount = f.frontend?.components.length ?? 0;
         const secCount = f.security?.length ?? 0;
+        const riskCount = f.risks?.length ?? 0;
         const secHigh = f.security?.some((x) => x.severity === 'high');
         const [probCount, probErrors] = problemCounts?.get(f.path) ?? [0, 0];
         return (
@@ -50,6 +51,11 @@ export function FileList({ files, activePath, commentCounts, problemCounts, onSe
                 {secCount > 0 && (
                   <span className={`sec-count ${secHigh ? 'high' : ''}`} title={`${secCount} security finding(s)`}>
                     ⚠ {secCount}
+                  </span>
+                )}
+                {riskCount > 0 && (
+                  <span className="risk-count" title={`${riskCount} AI review flag(s)`}>
+                    ⚑ {riskCount}
                   </span>
                 )}
                 {probCount > 0 && (

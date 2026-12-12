@@ -3,9 +3,12 @@
 A lightweight review workbench for humans reviewing AI-generated code.
 *See what the AI missed.*
 
-Run `thirdeye` in a repository and it opens the current diff in your browser.
-Leave comments on individual lines, then export them all as one prompt to
-paste back into your coding agent. It works on a phone as well as a desktop.
+Built for one job: you had an AI assistant write code, and you want to review it
+properly before you commit. Run `thirdeye` in the repository and it opens your
+uncommitted changes in the browser, with a plain-language summary of every file,
+flags for the mistakes AI code tends to make, and inline comments. Send the comments
+back to your coding agent, then review only what it changed. It works on a phone as
+well as a desktop. (Reading someone else's pull request also works, but it is not the focus.)
 
 ## Install
 
@@ -42,6 +45,7 @@ thirdeye [options] <pull request>       # URL, or owner/repo#42
       --host <h>    Interface to bind (default 127.0.0.1; "tailscale" for your tailnet only)
       --build <cmd> Also build base and change (in temporary copies) and compare output sizes
       --build-dir <dir>  Build output folder (default: .next/static, dist, build or out)
+      --test <cmd>  Also run your tests on base and change (in temporary copies) and show the tests that now fail
   -v, --version
   -h, --help
 ```
@@ -141,9 +145,70 @@ reached on. Only use it on a network you trust.
   then compares the output: total JS and CSS gzipped, and each output file,
   with build hashes stripped so files match up. This runs your build scripts,
   which the change may have edited, so it is off unless you ask for it.
+- **Design-token drift**: when your project defines colours once (CSS custom
+  properties such as `--color-brand`, or the `colors` in `tailwind.config`), thirdeye
+  flags added code that writes one of them by hand (`#3b82f6`, `rgb(...)`,
+  `bg-[#3b82f6]`) or is a hair off (`#3b82f8`), and flags a token whose value changed
+  or that was removed. White, black, transparent, `var()` fallbacks, tests and
+  comments are ignored, and a colour that matches nothing is never flagged. Colours
+  only for now (not spacing or fonts), and read from your files: nothing runs.
+- **Test comparison** (opt-in): `--test "npm test"` runs your tests on the base
+  and on your changes, each in a temporary copy (your checkout is never touched),
+  and lists the tests that fail now but passed before, with the assertion message
+  where the runner prints one. A test that fails once and passes on a re-run is
+  called flaky, and tests that already failed on the base are not blamed on the
+  change. Test names are read from `node:test` output (verified), and from Jest
+  and Vitest output (written from their documented formats, not yet run against
+  the real tools); for any other runner thirdeye can only say the suite went from
+  passing to failing. This runs your test scripts, so it is off unless you ask for
+  it. It finds a regression only if one of your tests covers it: a passing run
+  says nothing about behaviour no test checks.
 - **Refresh**: re-runs `git diff` after your agent changes things.
 - **Export prompt**: gathers every comment, grouped by file and in line order,
   with the code each comment refers to, into a prompt you can copy.
+
+## Review inside Claude Code
+
+Copy `.claude/commands/review-changes.md` from this repository into your project's `.claude/commands/`
+(or into `~/.claude/commands/` to have it everywhere). Then, after Claude Code has written code for you:
+
+1. Run `/review-changes`. Claude writes the change notes (below), starts thirdeye and gives you the address.
+2. Read the notes and flags, leave comments on lines, then click **Send to agent**. Your comments are written to
+   `.git/thirdeye-review.md` (inside `.git`, so never committed) and the code is marked as reviewed.
+3. Run `/review-changes` again. Claude reads your comments, fixes what you asked, and rewrites the notes.
+4. Click **Refresh** in thirdeye and open **Since last review** to see only what changed. Resolve the comments that
+   were dealt with, and repeat until you are happy. Commit when you decide to; the command never commits for you.
+
+"Send to agent" is the only thing thirdeye writes into your repository: that one file, inside `.git`, when you click it.
+It is not available for pull requests.
+
+## Change notes
+
+An AI assistant that has just written the code can leave plain-language notes for the person who reviews it. thirdeye reads them from `.git/thirdeye-notes.json` (inside `.git`, so they are never committed) and shows each one above its file, labelled as the author's claim. thirdeye itself adds no model; it only displays the file, and flags a note as out of date when its file was edited afterwards.
+
+```json
+{
+  "version": 1,
+  "writtenAt": "2026-12-12T10:00:00Z",
+  "summary": "Adds a retry to the checkout request.",
+  "files": {
+    "src/checkout.ts": {
+      "what": "Retries a failed payment request up to three times.",
+      "why": "The payment API times out now and then.",
+      "unsure": "Not tried against a slow network.",
+      "lines": [{ "line": 42, "note": "The delay doubles after each try." }],
+      "components": { "CheckoutButton": "Shoppers see a spinner instead of a frozen button while the payment retries." }
+    }
+  }
+}
+```
+
+`components` is optional and matters most for React: for each changed component, one sentence on what a user
+or the business sees differently. thirdeye's "What changed in the UI" card lists every changed component with the
+facts it can see (new prop, restyled, removed), and shows your sentence under it as the AI's claim. thirdeye cannot
+know what a change means for users, so without a `components` line only the facts are shown.
+
+Every changed file also gets a one-line summary that thirdeye builds itself from the diff. Files without a note are marked, so a skipped file stands out. Notes apply to working-tree reviews, not pull requests.
 
 ## How it works
 
@@ -238,6 +303,11 @@ Tailwind classes, not just lines. It also aims to be pleasant to use on a phone.
 - [x] Import cost for every import a change adds, removes or changes
 - [x] Smaller-subpath suggestions, measured (no hardcoded package list)
 - [x] Opt-in `--build` comparison of real build output, base vs change
+
+### Weekend 8: design-token drift ✅
+
+- [x] Hand-written colours that are, or nearly are, a project token
+- [x] Tokens whose value changed or that were removed
 
 ### Weekend 6: pull requests ✅
 

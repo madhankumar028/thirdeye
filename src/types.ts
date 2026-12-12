@@ -35,6 +35,8 @@ export interface ComponentChange {
   props: string[];
   propsAdded: string[];
   propsRemoved: string[];
+  /** For a changed or removed component in a local review: how many other source files mention its name. */
+  usedIn?: number;
 }
 
 export interface ClassChange {
@@ -74,6 +76,20 @@ export interface SecurityFinding {
   advice: string;
 }
 
+/**
+ * Something AI-written code tends to get wrong, found by a fixed rule (no model).
+ * Unlike a SecurityFinding it has no OWASP category; `line` is 0 for a flag about the whole change.
+ */
+export interface RiskFlag {
+  rule: string;
+  title: string;
+  severity: Severity;
+  /** Line in the new file, or 0 when the flag is about the whole diff. */
+  line: number;
+  snippet: string;
+  advice: string;
+}
+
 /** React-aware view of a changed .jsx/.tsx/.js file. */
 export interface FrontendInsights {
   components: ComponentChange[];
@@ -94,6 +110,7 @@ export interface FileDiff {
   hunks: Hunk[];
   frontend?: FrontendInsights;
   security?: SecurityFinding[];
+  risks?: RiskFlag[];
 }
 
 export type CheckTool = 'typescript' | 'eslint';
@@ -194,6 +211,55 @@ export type BuildResult =
   | { status: 'running'; startedAt: string; command: string }
   | { status: 'done'; startedAt: string; finishedAt: string; build: BuildCompare };
 
+/** Which test runner's output thirdeye recognised, so it could read individual test names. */
+export type TestRunner = 'tap' | 'node-spec' | 'jest' | 'vitest' | 'unknown';
+
+/** One run of the project's tests. */
+export interface TestRun {
+  /** Null when the command could not start or was killed. */
+  exitCode: number | null;
+  timedOut: boolean;
+  runner: TestRunner;
+  /** Names of the tests that failed, when thirdeye could read them. */
+  failed: string[];
+  /** How many tests passed, when the runner says so. */
+  passed: number | null;
+  durationMs: number;
+}
+
+/**
+ * clean: the tests pass on the change. regression: named tests fail now that did not fail on the base.
+ * unnamed: the suite fails now and passed on the base, but the names could not be read.
+ * flaky: it failed once and passed on a re-run. already-failing: nothing new; the base failed too.
+ */
+export type TestVerdict = 'clean' | 'regression' | 'unnamed' | 'flaky' | 'already-failing';
+
+export interface TestsCompare {
+  /** "failed" means thirdeye could not get a result at all (see `detail`), not that tests failed. */
+  status: 'ok' | 'failed';
+  command: string;
+  detail: string;
+  durationMs: number;
+  verdict: TestVerdict | null;
+  base: TestRun | null;
+  change: TestRun | null;
+  /** Fail on the change, passed on the base, and failed again on a re-run. */
+  newlyFailing: string[];
+  /** Failed on the first run of the change only. */
+  flaky: string[];
+  /** Failed on the base, pass on the change. */
+  fixed: string[];
+  /** The runner's own message for a failing test, such as the assertion, where the output has one. */
+  details: Record<string, string>;
+  /** The end of the change run's output, when something failed. */
+  log: string;
+}
+
+export type TestsResult =
+  | { status: 'disabled' }
+  | { status: 'running'; startedAt: string; command: string }
+  | { status: 'done'; startedAt: string; finishedAt: string; tests: TestsCompare };
+
 /** Set when reviewing a GitHub pull request. */
 export interface PullRequestInfo {
   number: number;
@@ -220,5 +286,58 @@ export interface DiffResponse {
   baseCommit: string;
   generatedAt: string;
   files: FileDiff[];
+  /** Flags about the change as a whole, such as source changes without tests. */
+  risks?: RiskFlag[];
   pr?: PullRequestInfo;
 }
+
+/** The code as it was when the reviewer last marked it reviewed, compared with now. */
+export type SinceResponse =
+  | { status: 'none' }
+  | {
+      status: 'ready';
+      checkpointId: string;
+      takenAt: string;
+      /** Files that differ from the checkpoint; hunks are checkpoint -> now. */
+      files: FileDiff[];
+      unchangedFiles: number;
+      /** Files too large or not text, left out of the comparison. */
+      skipped: number;
+    };
+
+export interface CheckpointResponse {
+  /** True when the working tree moved on since the UI loaded the diff: refresh and try again. */
+  stale: boolean;
+  id?: string;
+  takenAt?: string;
+  files?: number;
+}
+
+/** A note about one file, written by the AI that made the change. Shown as a claim, never as a check. */
+export interface FileNote {
+  /** What changed, in plain words. */
+  what: string;
+  why?: string;
+  /** Anything the author is not sure about or did not verify. */
+  unsure?: string;
+  /** Notes about specific lines of the new file. */
+  lines?: { line: number; note: string }[];
+  /** For each React component: what a user or the business sees differently. The author's claim. */
+  components?: Record<string, string>;
+  /** The file was edited after the note was written, so the note may no longer fit. */
+  stale: boolean;
+}
+
+export type NotesResponse =
+  | { status: 'none' }
+  | { status: 'invalid'; error: string }
+  | {
+      status: 'ready';
+      writtenAt: string;
+      summary?: string;
+      files: Record<string, FileNote>;
+      /** Notes that name files not in this change. */
+      unknownPaths: string[];
+      /** Entries in the notes file that could not be used. */
+      dropped: number;
+    };

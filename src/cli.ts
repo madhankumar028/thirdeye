@@ -40,6 +40,11 @@ Options:
       --build-dir <dir>
                     Where the build writes (default: first of .next/static,
                     dist, build, out).
+      --test <cmd>  Also run the project's tests on the base and on the change,
+                    in temporary copies, and show the tests that fail now but
+                    did not before. Runs <cmd> (e.g. "npm test") through your
+                    shell; off by default. A passing run only means the tests
+                    you have still pass.
       --no-checks   Don't run the project's TypeScript and ESLint. By default
                     thirdeye runs them (from node_modules, never downloaded) on
                     the base and the working tree, and shows only new problems.
@@ -64,6 +69,7 @@ async function main(): Promise<void> {
       pr: { type: 'string' },
       'no-checks': { type: 'boolean' },
       build: { type: 'string' },
+      test: { type: 'string' },
       'build-dir': { type: 'string' },
       version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
@@ -118,6 +124,7 @@ async function main(): Promise<void> {
     uiDir: join(here, 'ui'),
     checks: !values['no-checks'],
     build: values.build ? { command: values.build, outDir: values['build-dir'] } : undefined,
+    test: values.test ? { command: values.test } : undefined,
   });
 
   // Try successive ports when the default is busy; an explicit --port must be free.
@@ -157,6 +164,7 @@ async function main(): Promise<void> {
     console.log(`  diff:   ${values.base ? `merge-base with ${values.base} → working tree` : 'HEAD → working tree'}`);
   }
   if (values.build) console.log(`  build:  "${values.build}" on base and change (in temporary copies)`);
+  if (values.test) console.log(`  tests:  "${values.test}" on base and change (in temporary copies)`);
   console.log(`  open:   http://${everywhere ? 'localhost' : host}:${actualPort}/`);
   if (viaTailscale) {
     console.log('  Tailscale only: open that URL on any device in your tailnet.');
