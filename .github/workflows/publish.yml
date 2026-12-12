@@ -1,0 +1,53 @@
+name: Publish to npm
+
+# Started by hand from the Actions tab (or the API). Needs the repository
+# secret NPM_TOKEN: an npm granular access token with read and write access
+# to @madhankumar028/thirdeye.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: build and pack, but do not publish"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write # npm provenance
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Git identity for tests
+        run: |
+          git config --global user.name "thirdeye ci"
+          git config --global user.email "ci@users.noreply.github.com"
+      - run: npm ci
+      - name: Stop if this version is already on npm
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::error::$name@$version is already published. Bump the version first (npm version patch)."
+            exit 1
+          fi
+          echo "Publishing $name@$version"
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            npm publish --provenance --access public --dry-run
+          else
+            npm publish --provenance --access public
+          fi
