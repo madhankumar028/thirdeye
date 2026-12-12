@@ -1,0 +1,57 @@
+name: GitHub Release
+
+# Started by hand from the Actions tab. Builds the package, runs the checks,
+# and attaches the package file to a GitHub Release named after the version in
+# package.json, so people can install without npm:
+#   npm i -g https://github.com/<owner>/<repo>/releases/download/v<version>/<file>.tgz
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Git identity for tests
+        run: |
+          git config --global user.name "thirdeye ci"
+          git config --global user.email "ci@users.noreply.github.com"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Pack
+        id: pack
+        run: |
+          file=$(npm pack --silent)
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.pack.outputs.file }}
+          VERSION: ${{ steps.pack.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release $tag already exists. Bump the version first (npm version patch)."
+            exit 1
+          fi
+          {
+            echo "Install without npm (needs Node 20.19+ or 22.12+, and git):"
+            echo
+            echo '```sh'
+            echo "npm i -g https://github.com/$REPO/releases/download/$tag/$FILE"
+            echo "thirdeye --version"
+            echo '```'
+            echo
+            echo 'Run `thirdeye` inside a git repository with changes. See the README for options.'
+          } > notes.md
+          gh release create "$tag" "$FILE" --target "$GITHUB_SHA" --title "thirdeye $tag" --notes-file notes.md

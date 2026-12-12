@@ -10,6 +10,23 @@ flags for the mistakes AI code tends to make, and inline comments. Send the comm
 back to your coding agent, then review only what it changed. It works on a phone as
 well as a desktop. (Reading someone else's pull request also works, but it is not the focus.)
 
+## Install
+
+thirdeye is not on npm yet, so for now install it from source (Node 20.19+ or
+22.12+, and git):
+
+```sh
+git clone https://github.com/madhankumar028/thirdeye.git
+cd thirdeye
+npm ci
+npm run build
+npm install -g .
+```
+
+Once it is published, `npx @madhankumar028/thirdeye` will work without
+installing anything. The examples below use that form; with the source
+install, run `thirdeye` instead.
+
 ## Usage
 
 ```sh
