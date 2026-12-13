@@ -2705,3 +2705,27 @@ button.agent-row {
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* the code changed under the view (design review T4): fixed, so nothing on the page moves */
+.stale-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+}
+@media (max-width: 767px) {
+  .stale-toast {
+    left: 12px;
+    right: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+}

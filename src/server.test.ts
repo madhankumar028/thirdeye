@@ -144,3 +144,37 @@ test('/api/tests runs the given command on the base and on the change and report
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the diff carries a fingerprint that /api/fingerprint tracks as the code changes', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'thirdeye-fp-')));
+  const run = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+  run('init', '-q', '-b', 'main');
+  run('config', 'user.email', 't@example.com');
+  run('config', 'user.name', 't');
+  writeFileSync(join(dir, 'a.txt'), 'one\n');
+  run('add', '-A');
+  run('commit', '-q', '-m', 'base');
+  writeFileSync(join(dir, 'a.txt'), 'two\n');
+
+  const server = createThirdeyeServer({ cwd: dir, uiDir: '/nonexistent', checks: false });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const { port } = server.address() as AddressInfo;
+  const host = `localhost:${port}`;
+  const print = async () => (JSON.parse((await get(port, host, '/api/fingerprint')).body) as { fingerprint: string | null }).fingerprint;
+  try {
+    const diff = JSON.parse((await get(port, host, '/api/diff')).body) as { fingerprint?: string };
+    assert.match(diff.fingerprint ?? '', /^[0-9a-f]{40}$/);
+    // Nothing changed: the same print, so no banner.
+    assert.equal(await print(), diff.fingerprint);
+    // Editing an already-modified file changes it.
+    writeFileSync(join(dir, 'a.txt'), 'three\n');
+    const edited = await print();
+    assert.notEqual(edited, diff.fingerprint);
+    // So does a new, untracked file.
+    writeFileSync(join(dir, 'b.txt'), 'new\n');
+    assert.notEqual(await print(), edited);
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

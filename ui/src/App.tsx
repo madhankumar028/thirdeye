@@ -10,9 +10,11 @@ import type { ReviewDraft } from './components/ReviewMenu';
 import { ReviewBody } from './components/ReviewBody';
 import { ReviewSummaries } from './components/ReviewSummaries';
 import { Sidebar } from './components/Sidebar';
+import { StaleToast } from './components/StaleToast';
 import { TopBar } from './components/TopBar';
 import { VerdictStrip } from './components/VerdictStrip';
 import { useFileRenderer } from './hooks/useFileRenderer';
+import { useDiffWatch } from './hooks/useDiffWatch';
 import { useFindingComments } from './hooks/useFindingComments';
 import { useFolding } from './hooks/useFolding';
 import { useMediaQuery } from './hooks/useMediaQuery';
@@ -58,6 +60,7 @@ function diffTotals(diff: DiffResponse | null) {
 
 export function App() {
   const { diff, error, loading, load } = useDiff();
+  const changedOnDisk = useDiffWatch(diff);
   const [view, setView] = useViewMode();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -132,6 +135,7 @@ export function App() {
       <div className="scrim" onClick={() => setDrawerOpen(false)} />
 
       <main className="main" ref={nav.mainRef}>
+        {changedOnDisk && <StaleToast onRefresh={() => void load()} />}
         <Banners diff={diff} compact={compact} notice={actions.notice} onDismiss={actions.dismissNotice} error={error} orphaned={rc.orphaned} />
         {compact ? (
           <div ref={nav.pageRef} key={nav.pagePath ?? '\u0000overview'} className={`page ${nav.slideFrom ? `slide-from-${nav.slideFrom}` : ''}`}>

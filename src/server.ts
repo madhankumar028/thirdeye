@@ -9,7 +9,7 @@ import { importCosts } from './bundle.js';
 import { compareBuilds } from './build-compare.js';
 import { compareTests } from './test-compare.js';
 import { runChecks } from './checks.js';
-import { GitError, loadLocal, loadPr, type DiffSource, type Loaded } from './git.js';
+import { GitError, loadLocal, loadPr, localFingerprint, type DiffSource, type Loaded } from './git.js';
 import { HandoffError, MAX_REVIEW_BYTES, writeReview } from './handoff.js';
 import { loadNotes } from './notes.js';
 import { sinceCheckpoint, takeCheckpoint, type Checkpoint } from './since.js';
@@ -298,6 +298,8 @@ function createReviewState(opts: ServerOptions) {
 
   const api: Record<string, () => Promise<unknown>> = {
     '/api/since': since,
+    // Has the code changed since the UI loaded it? Local reviews only; a pull request does not move under you.
+    '/api/fingerprint': async () => ({ fingerprint: opts.pr ? null : await localFingerprint(opts.cwd ?? process.cwd(), opts.base) }),
     // Change notes belong to the working tree; a pull request has none.
     '/api/notes': async () => {
       const { diff, source } = await current();

@@ -285,6 +285,8 @@ export interface DiffResponse {
   /** Resolved commit the diff is taken against ("" before the first commit). */
   baseCommit: string;
   generatedAt: string;
+  /** Identifies the diff text this was built from (local reviews only), to notice when the code changes. */
+  fingerprint?: string;
   files: FileDiff[];
   /** Flags about the change as a whole, such as source changes without tests. */
   risks?: RiskFlag[];

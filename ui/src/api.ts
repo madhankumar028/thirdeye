@@ -34,6 +34,11 @@ export async function postReview(prompt: string): Promise<{ path: string; bytes:
   if (!res.ok || 'error' in body) throw new Error('error' in body ? body.error : `Request failed (${res.status})`);
   return body;
 }
+/** The print of the code on disk now, or null when this review cannot change under you (a pull request). */
+export async function fetchFingerprint(): Promise<string | null> {
+  const body = await getJson<{ fingerprint: string | null }>('/api/fingerprint');
+  return body.fingerprint;
+}
 export const fetchNotes = () => getJson<NotesResponse>('/api/notes');
 
 /** Snapshot the code as reviewed. The custom header is what the server requires of a POST. */

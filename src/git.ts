@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -214,16 +215,34 @@ async function finish(
   return { diff: { ...meta, generatedAt: new Date().toISOString(), files, ...(risks.length ? { risks } : {}) }, source };
 }
 
+const hashText = (text: string) => createHash('sha1').update(text).digest('hex');
+
+/** The whole change as unified diff text: tracked changes plus new files. With no commits yet, every file is new. */
+async function localDiffText(root: string, baseCommit: string | null): Promise<string> {
+  const tracked = baseCommit ? await git(root, ['diff', ...DIFF_FLAGS, baseCommit, '--']) : '';
+  return tracked + (await addedFilesDiff(root, baseCommit === null));
+}
+
+/** What `loadLocal` would put in `fingerprint` now, without the analysis: cheap enough to poll. */
+export async function localFingerprint(cwd: string, base: string | undefined): Promise<string> {
+  const root = await repoRoot(cwd);
+  return hashText(await localDiffText(root, await resolveBase(root, base)));
+}
+
 /** The working tree against HEAD, or against the merge-base with `base`. */
 export async function loadLocal(cwd: string, base: string | undefined): Promise<Loaded> {
   const root = await repoRoot(cwd);
   const baseCommit = await resolveBase(root, base);
-  // With no commits yet there is nothing to diff against: every file is new.
-  const tracked = baseCommit ? await git(root, ['diff', ...DIFF_FLAGS, baseCommit, '--']) : '';
-  const added = await addedFilesDiff(root, baseCommit === null);
+  const text = await localDiffText(root, baseCommit);
   return finish(
-    { repoName: basename(root), repoRoot: root, base: base ?? 'working tree', baseCommit: baseCommit ?? '' },
-    tracked + added,
+    {
+      repoName: basename(root),
+      repoRoot: root,
+      base: base ?? 'working tree',
+      baseCommit: baseCommit ?? '',
+      fingerprint: hashText(text),
+    },
+    text,
     {
       root,
       baseCommit,
