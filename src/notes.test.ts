@@ -135,3 +135,15 @@ test('the commit a note was written on ends the session once HEAD moves', () => 
   assert.equal(sessionClosed(undefined, b), false); // old notes without a head keep working
   assert.equal(sessionClosed(a, null), false); // no commits yet, cannot tell
 });
+
+test('a branch review is not closed by commits on the branch', () => {
+  const a = 'a'.repeat(40);
+  const b = 'b'.repeat(40);
+  const r = parseNotes(text({ ...base, head: a, base: 'main', files: { 'a.ts': { what: 'A' } } }));
+  assert.equal(r.status === 'ready' && r.base, 'main');
+  assert.equal(sessionClosed(a, b, 'main'), false);
+  assert.equal(sessionClosed(a, b), true);
+  // A base that is not a plain ref name is ignored.
+  const bad = parseNotes(text({ ...base, base: 'main; rm -rf /', files: { 'a.ts': { what: 'A' } } }));
+  assert.equal(bad.status === 'ready' && bad.base, undefined);
+});

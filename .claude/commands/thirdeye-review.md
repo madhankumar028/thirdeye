@@ -11,9 +11,12 @@ done. The notes and comments belong to that session only. This command handles b
 ## Step 0: is there a review to close?
 
 Get the two file locations: `NOTES=$(git rev-parse --git-path thirdeye-notes.json)` and
-`REVIEW=$(git rev-parse --git-path thirdeye-review.md)`. Run `git status --short -uall`.
+`REVIEW=$(git rev-parse --git-path thirdeye-review.md)`. Find the base branch: the `base` in `$NOTES` if it has one,
+else `git symbolic-ref --short refs/remotes/origin/HEAD` (without `origin/`), else `main`. Run
+`git status --short -uall` and `git log --oneline <base>..HEAD`.
 
-- If it prints nothing, the work was committed: the session is over. Delete `$NOTES` and `$REVIEW` (`rm -f`, only those
+- If **both print nothing**, there is nothing uncommitted and nothing ahead of the base: the work was committed and
+  merged, so the session is over. (Commits ahead of the base are a branch under review, not a finished session.) Delete `$NOTES` and `$REVIEW` (`rm -f`, only those
   two files), tell the reviewer there is nothing to review, and stop. Do not read the old comments.
 - If the reviewer has said they are done, approve the changes, or will commit now: close the session the same way
   (delete those two files) and stop. Never commit for them.
@@ -30,8 +33,9 @@ file first, and complains about a missing one, which is fine).
 
 ## Part 1: explain the changes and open thirdeye
 
-1. Find every change: `git status --short -uall` and `git diff --stat`. This includes new, untracked files.
-   If there are no changes, say so and stop.
+1. Find every change: `git status --short -uall` and `git diff --stat`, which include new, untracked files. If
+   there are also commits ahead of the base (`git log --oneline <base>..HEAD`), the reviewer is reviewing a branch:
+   explain those commits' changes too (`git diff <base>...HEAD`). If there is nothing in either, say so and stop.
 2. Read the changes (`git diff`, and the new files). Do not describe code you have not read.
 3. Write `$NOTES` in exactly this shape (nothing else in the file):
 
@@ -40,6 +44,7 @@ file first, and complains about a missing one, which is fine).
      "version": 1,
      "writtenAt": "<UTC time from `date -u +%Y-%m-%dT%H:%M:%SZ`, taken right before you write the file>",
      "head": "<output of `git rev-parse HEAD`: the commit this review session starts on; thirdeye hides the notes once HEAD moves>",
+     "base": "<only when reviewing a branch: the base branch name, for example main. With it, commits on the branch do not end the session>",
      "summary": "Two or three plain sentences: what this change does as a whole.",
      "files": {
        "path/relative/to/repo/root.ts": {
@@ -68,7 +73,10 @@ file first, and complains about a missing one, which is fine).
      change has no visible effect (a refactor), say that plainly.
    - Finish all your edits **before** writing the file: a note is marked "out of date" if its file is edited afterwards.
 4. Start thirdeye in the background (use Bash with `run_in_background`), from the repository root:
-   - `thirdeye` if it is installed. If the command is not found, do not try to download it: tell the reviewer to install it from https://github.com/madhankumar028/thirdeye (the README's Install section), then stop.
+   - `thirdeye` if it is installed (add `--base <base>` when reviewing a branch). If the command is not found, do not try to
+     download it: tell the reviewer to install it from https://github.com/madhankumar028/thirdeye (the README's
+     Install section), and check `node -v`: thirdeye needs Node 20.19 or newer, and the usual cause is a shell on an
+     older default (`nvm alias default 20`, then open a new terminal). Then stop.
    - If this repository *is* thirdeye (it has `src/cli.ts`), run `node dist/cli.js` instead (build first with `npm run build` if `dist/` is missing).
    - thirdeye needs Node 20.19 or newer.
    Read its output for the address (it prints `open: http://127.0.0.1:<port>/`).

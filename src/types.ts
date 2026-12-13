@@ -340,6 +340,8 @@ export type NotesResponse =
       writtenAt: string;
       /** The commit the review session started on; once HEAD moves, the session is over and the notes are not shown. */
       head?: string;
+      /** Set when a branch is reviewed against this ref: the session then ends with the branch, not at each commit. */
+      base?: string;
       summary?: string;
       files: Record<string, FileNote>;
       /** Notes that name files not in this change. */
