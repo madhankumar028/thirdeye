@@ -121,7 +121,7 @@ export function ChecksSummary({ checks, ...rest }: SummaryProps) {
       </section>
     );
   }
-  const open = userOpen ?? checks.problems.length > 0;
+  const open = userOpen ?? false;
   // Nothing ran (no tools installed, or no code on disk): stay out of the way.
   if (checks.tools.every((t) => t.status === 'skipped')) return null;
   const errors = checks.problems.filter((p) => p.severity === 'error').length;

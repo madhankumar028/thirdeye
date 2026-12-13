@@ -201,7 +201,7 @@ const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1);
  * change means for users is the author's claim from the notes, labelled as such.
  */
 export function FrontendSummary({ files, notes, onJump }: { files: FileDiff[]; notes: NotesResponse | null; onJump: JumpTo }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const ov = useMemo(() => uiOverview(files), [files]);
   if (!ov.headline) return null;

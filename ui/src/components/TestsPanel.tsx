@@ -91,7 +91,7 @@ export function TestsSummary({ tests }: { tests: TestsResult | null }) {
     );
   }
   const tone = TONE[t.verdict];
-  const open = userOpen ?? tone !== 'ok';
+  const open = userOpen ?? false;
   return (
     <section className={`fe-summary tst-summary tst-${tone}`}>
       <button type="button" className="fe-summary-head" aria-expanded={open} onClick={() => setOpen(!open)}>

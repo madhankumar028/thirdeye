@@ -81,7 +81,7 @@ interface SummaryProps {
 
 /** Every finding across the diff, most severe first. */
 export function SecuritySummary({ files, ...rest }: SummaryProps) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const all = files.flatMap((f) => (f.security ?? []).map((finding) => ({ finding, path: f.path })));
   if (!all.length) return null;
   const rank: Record<Severity, number> = { high: 0, medium: 1, low: 2 };

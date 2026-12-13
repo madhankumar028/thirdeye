@@ -195,7 +195,7 @@ export function BundleSummary({ imports, build, onJump }: SummaryProps) {
   if (imports.status === 'running') counts = 'measuring imports…';
   else if (failed) counts = 'not measured';
   else counts = [`${signed(initial)} initial`, lazy ? `${signed(lazy)} lazy` : ''].filter(Boolean).join(' · ');
-  const open = userOpen ?? (list.length > 0 || hasBuild || building || failed);
+  const open = userOpen ?? false; // cards start collapsed; the header carries the counts
 
   return (
     <section className="fe-summary bd-summary" aria-busy={imports.status === 'running' || building}>

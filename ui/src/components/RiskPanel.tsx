@@ -138,7 +138,7 @@ interface SummaryProps {
 
 /** Every AI review flag across the diff, most severe first. */
 export function RiskSummary({ files, diffFlags, ...rest }: SummaryProps) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const all = [
     ...diffFlags.map((flag) => ({ flag, path: '' })),
     ...files.flatMap((f) => (f.risks ?? []).map((flag) => ({ flag, path: f.path }))),
