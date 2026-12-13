@@ -1,18 +1,23 @@
 ---
-description: Explain your uncommitted changes in plain words and open them in thirdeye for review, or read the comments the reviewer sent back
+description: Open the thirdeye review workbench for your uncommitted changes with plain-words notes, read the reviewer's comments back, and close the review when it is done
 allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git rev-parse:*), Bash(date:*), Bash(ls:*), Bash(rm -f:*), Bash(thirdeye:*), Bash(node:*), Read, Write
 ---
 
 You wrote or changed code in this repository. The person who asked for it will now review it with thirdeye
 (a review workbench) before committing. thirdeye adds no AI of its own, so **you** explain the changes.
-This command handles both halves of the loop. Work out which half applies, then follow only that half.
+A review is one session: it starts with this command and ends when the changes are committed or the reviewer says they are
+done. The notes and comments belong to that session only. This command handles both halves of the loop and the closing.
 
-## Step 0: clean up after a commit
+## Step 0: is there a review to close?
 
 Get the two file locations: `NOTES=$(git rev-parse --git-path thirdeye-notes.json)` and
-`REVIEW=$(git rev-parse --git-path thirdeye-review.md)`. Run `git status --short -uall`. If it prints nothing, the work was committed: delete `$NOTES` and `$REVIEW`
-(`rm -f`, only those two files, which are the old notes and comments for work that is now in a commit), tell the
-reviewer there is nothing to review, and stop. Do not read the old comments.
+`REVIEW=$(git rev-parse --git-path thirdeye-review.md)`. Run `git status --short -uall`.
+
+- If it prints nothing, the work was committed: the session is over. Delete `$NOTES` and `$REVIEW` (`rm -f`, only those
+  two files), tell the reviewer there is nothing to review, and stop. Do not read the old comments.
+- If the reviewer has said they are done, approve the changes, or will commit now: close the session the same way
+  (delete those two files) and stop. Never commit for them.
+- Otherwise carry on.
 
 ## Which half?
 
@@ -34,6 +39,7 @@ file first, and complains about a missing one, which is fine).
    {
      "version": 1,
      "writtenAt": "<UTC time from `date -u +%Y-%m-%dT%H:%M:%SZ`, taken right before you write the file>",
+     "head": "<output of `git rev-parse HEAD`: the commit this review session starts on; thirdeye hides the notes once HEAD moves>",
      "summary": "Two or three plain sentences: what this change does as a whole.",
      "files": {
        "path/relative/to/repo/root.ts": {
@@ -69,7 +75,7 @@ file first, and complains about a missing one, which is fine).
 5. Tell the reviewer, briefly:
    - the address to open (if a built-in browser pane is available in this app, open it there);
    - to read the notes and flags, leave comments on lines, then click **Send to agent**;
-   - to come back and run `/review-changes` again.
+   - to come back and run `/thirdeye-review` again.
    Then stop. Do not keep working until they come back.
 
 ## Part 2: act on the reviewer's comments

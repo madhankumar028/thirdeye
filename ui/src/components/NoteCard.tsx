@@ -115,7 +115,7 @@ export function NotesSummary({ notes, files }: SummaryProps) {
         </div>
         <p className="notes-text">
           {notes.entries - notes.covered} of the {notes.entries} notes name files that are not in this change, so thirdeye is not
-          showing them. In Claude Code, run <code>/review-changes</code> to write notes for what changed now.
+          showing them. In Claude Code, run <code>/thirdeye-review</code> to write notes for what changed now.
         </p>
       </section>
     );

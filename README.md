@@ -167,13 +167,13 @@ reached on. Only use it on a network you trust.
 
 ## Review inside Claude Code
 
-Copy `.claude/commands/review-changes.md` from this repository into your project's `.claude/commands/`
+Copy `.claude/commands/thirdeye-review.md` from this repository into your project's `.claude/commands/`
 (or into `~/.claude/commands/` to have it everywhere). Then, after Claude Code has written code for you:
 
-1. Run `/review-changes`. Claude writes the change notes (below), starts thirdeye and gives you the address.
+1. Run `/thirdeye-review`. Claude writes the change notes (below), starts thirdeye and gives you the address.
 2. Read the notes and flags, leave comments on lines, then click **Send to agent**. Your comments are written to
    `.git/thirdeye-review.md` (inside `.git`, so never committed) and the code is marked as reviewed.
-3. Run `/review-changes` again. Claude reads your comments, fixes what you asked, and rewrites the notes.
+3. Run `/thirdeye-review` again. Claude reads your comments, fixes what you asked, and rewrites the notes.
 4. Click **Refresh** in thirdeye and open **Since last review** to see only what changed. Resolve the comments that
    were dealt with, and repeat until you are happy. Commit when you decide to; the command never commits for you.
 
@@ -182,7 +182,7 @@ It is not available for pull requests.
 
 ## Change notes
 
-An AI assistant that has just written the code can leave plain-language notes for the person who reviews it. thirdeye reads them from `.git/thirdeye-notes.json` (inside `.git`, so they are never committed) and shows each one above its file, labelled as the author's claim. thirdeye itself adds no model; it only displays the file, and flags a note as out of date when its file was edited afterwards. `/review-changes` replaces the file each time, and deletes it (and the comments file) once your changes are committed. To clean up on every commit even without the command, add this one-line `.git/hooks/post-commit` yourself (thirdeye never installs hooks): `rm -f "$(git rev-parse --git-path thirdeye-notes.json)" "$(git rev-parse --git-path thirdeye-review.md)"`.
+An AI assistant that has just written the code can leave plain-language notes for the person who reviews it. thirdeye reads them from `.git/thirdeye-notes.json` (inside `.git`, so they are never committed) and shows each one above its file, labelled as the author's claim. thirdeye itself adds no model; it only displays the file, and flags a note as out of date when its file was edited afterwards. A review is one session, opened with `/thirdeye-review`: the notes record the commit they were written on, and thirdeye stops showing them as soon as you commit. `/thirdeye-review` replaces the file each time, and deletes it (and the comments file) when the changes are committed or you say you are done. To clean up on every commit even without the command, add this one-line `.git/hooks/post-commit` yourself (thirdeye never installs hooks): `rm -f "$(git rev-parse --git-path thirdeye-notes.json)" "$(git rev-parse --git-path thirdeye-review.md)"`.
 
 ```json
 {

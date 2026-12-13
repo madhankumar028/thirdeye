@@ -81,7 +81,8 @@ export function parseNotes(text: string): Parsed {
     files[normalise(key)] = note;
   }
   const summary = clip(o.summary, 800);
-  return { status: 'ready', writtenAt, ...(summary ? { summary } : {}), files, unknownPaths: [], dropped };
+  const head = typeof o.head === 'string' && /^[0-9a-f]{40}$/i.test(o.head) ? o.head.toLowerCase() : undefined;
+  return { status: 'ready', writtenAt, ...(head ? { head } : {}), ...(summary ? { summary } : {}), files, unknownPaths: [], dropped };
 }
 
 /** Mark notes stale when their file changed after the note was written, and list notes for files outside the change. */
@@ -107,6 +108,11 @@ export function reconcileNotes(parsed: Parsed, diffPaths: string[], mtimeOf: (pa
   return { ...parsed, files, unknownPaths: unknownPaths.sort() };
 }
 
+/** A review session lasts until the next commit: notes written on another commit belong to a session that ended. */
+export function sessionClosed(noteHead: string | undefined, currentHead: string | null): boolean {
+  return Boolean(noteHead && currentHead && noteHead !== currentHead);
+}
+
 /** Read the notes for a working-tree review. Other kinds of review (pull requests) have none. */
 export async function loadNotes(root: string | null, workingTree: boolean, diffPaths: string[]): Promise<NotesResponse> {
   if (!root || !workingTree) return { status: 'none' };
@@ -117,6 +123,9 @@ export async function loadNotes(root: string | null, workingTree: boolean, diffP
   if (!info?.isFile()) return { status: 'none' };
   if (info.size > MAX_BYTES) return { status: 'invalid', error: 'The notes file is larger than 1 MB.' };
   const parsed = parseNotes(await readFile(path, 'utf8'));
+  if (parsed.status === 'ready' && sessionClosed(parsed.head, (await git(root, ['rev-parse', 'HEAD']).catch(() => '')).trim() || null)) {
+    return { status: 'none' };
+  }
   const mtimes = new Map<string, number | null>();
   if (parsed.status === 'ready') {
     await Promise.all(

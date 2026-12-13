@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseNotes, reconcileNotes } from './notes.js';
+import { parseNotes, reconcileNotes, sessionClosed } from './notes.js';
 
 const base = { version: 1, writtenAt: '2026-12-12T10:00:00Z' };
 const text = (o: unknown) => JSON.stringify(o);
@@ -120,4 +120,18 @@ test('notes that fit the change are kept, even with a few extra entries', () => 
   // Exactly half outside is still treated as this change's notes only when covered outnumber the rest.
   const half = reconcileNotes(parseNotes(text({ ...base, files: { 'a.ts': { what: 'A' }, 'x.ts': { what: 'X' } } })), ['a.ts'], () => null);
   assert.equal(half.status, 'ready');
+});
+
+test('the commit a note was written on ends the session once HEAD moves', () => {
+  const a = 'a'.repeat(40);
+  const b = 'b'.repeat(40);
+  const ok = parseNotes(text({ ...base, head: a.toUpperCase(), files: { 'a.ts': { what: 'A' } } }));
+  assert.equal(ok.status === 'ready' && ok.head, a);
+  // Not a commit id: ignored, so such notes behave as before.
+  const bad = parseNotes(text({ ...base, head: 'main', files: { 'a.ts': { what: 'A' } } }));
+  assert.equal(bad.status === 'ready' && bad.head, undefined);
+  assert.equal(sessionClosed(a, a), false);
+  assert.equal(sessionClosed(a, b), true); // committed since: the review is over
+  assert.equal(sessionClosed(undefined, b), false); // old notes without a head keep working
+  assert.equal(sessionClosed(a, null), false); // no commits yet, cannot tell
 });

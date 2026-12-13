@@ -114,7 +114,7 @@ export function TopBar(p: Props) {
                 aria-describedby={p.commentCount ? undefined : 'send-hint'}
                 title={
                   p.commentCount
-                    ? 'Write your comments to .git/thirdeye-review.md for the AI agent in this repository (Claude Code: /review-changes)'
+                    ? 'Write your comments to .git/thirdeye-review.md for the AI agent in this repository (Claude Code: /thirdeye-review)'
                     : NEEDS_COMMENT
                 }
                 onClick={p.onSend}

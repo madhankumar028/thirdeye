@@ -3,7 +3,7 @@ import { isAbsolute, join } from 'node:path';
 import { git } from './git.js';
 
 // "Send to agent": the review prompt goes to a file inside .git, where an agent
-// working in the same repository (Claude Code's /review-changes) can read it
+// working in the same repository (Claude Code's /thirdeye-review) can read it
 // without the reviewer copying and pasting. This is the only file thirdeye
 // writes into a repository. It is one fixed path inside .git: never the working
 // tree, never a ref.

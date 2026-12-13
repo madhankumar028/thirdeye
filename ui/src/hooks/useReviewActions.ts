@@ -53,7 +53,7 @@ export function useReviewActions({ diff, comments, allComments, setComments, rev
     if (!diff) return;
     try {
       await postReview(withReview(buildAgentPrompt(diff, comments), review, testNote));
-      await markReviewed('Sent to your agent. In Claude Code, run /review-changes and it will read your comments. Refresh afterwards to see what changed.');
+      await markReviewed('Sent to your agent. In Claude Code, run /thirdeye-review and it will read your comments. Refresh afterwards to see what changed.');
     } catch (e) {
       setNotice(`Could not send to your agent: ${messageOf(e)}`);
     }

@@ -338,6 +338,8 @@ export type NotesResponse =
   | {
       status: 'ready';
       writtenAt: string;
+      /** The commit the review session started on; once HEAD moves, the session is over and the notes are not shown. */
+      head?: string;
       summary?: string;
       files: Record<string, FileNote>;
       /** Notes that name files not in this change. */
