@@ -1,16 +1,22 @@
 ---
 description: Explain your uncommitted changes in plain words and open them in thirdeye for review, or read the comments the reviewer sent back
-allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git rev-parse:*), Bash(date:*), Bash(ls:*), Bash(thirdeye:*), Bash(node:*), Read, Write
+allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git rev-parse:*), Bash(date:*), Bash(ls:*), Bash(rm -f:*), Bash(thirdeye:*), Bash(node:*), Read, Write
 ---
 
 You wrote or changed code in this repository. The person who asked for it will now review it with thirdeye
 (a review workbench) before committing. thirdeye adds no AI of its own, so **you** explain the changes.
 This command handles both halves of the loop. Work out which half applies, then follow only that half.
 
-## Which half?
+## Step 0: clean up after a commit
 
 Get the two file locations: `NOTES=$(git rev-parse --git-path thirdeye-notes.json)` and
-`REVIEW=$(git rev-parse --git-path thirdeye-review.md)`. Then run `ls -t "$REVIEW" "$NOTES"` (it lists the newest
+`REVIEW=$(git rev-parse --git-path thirdeye-review.md)`. Run `git status --short -uall`. If it prints nothing, the work was committed: delete `$NOTES` and `$REVIEW`
+(`rm -f`, only those two files, which are the old notes and comments for work that is now in a commit), tell the
+reviewer there is nothing to review, and stop. Do not read the old comments.
+
+## Which half?
+
+Using `NOTES` and `REVIEW` from Step 0, run `ls -t "$REVIEW" "$NOTES"` (it lists the newest
 file first, and complains about a missing one, which is fine).
 
 - If `$REVIEW` is listed **first** (it exists and is newer than the notes, or the notes do not exist): the reviewer

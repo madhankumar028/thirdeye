@@ -182,7 +182,7 @@ It is not available for pull requests.
 
 ## Change notes
 
-An AI assistant that has just written the code can leave plain-language notes for the person who reviews it. thirdeye reads them from `.git/thirdeye-notes.json` (inside `.git`, so they are never committed) and shows each one above its file, labelled as the author's claim. thirdeye itself adds no model; it only displays the file, and flags a note as out of date when its file was edited afterwards.
+An AI assistant that has just written the code can leave plain-language notes for the person who reviews it. thirdeye reads them from `.git/thirdeye-notes.json` (inside `.git`, so they are never committed) and shows each one above its file, labelled as the author's claim. thirdeye itself adds no model; it only displays the file, and flags a note as out of date when its file was edited afterwards. `/review-changes` replaces the file each time, and deletes it (and the comments file) once your changes are committed. To clean up on every commit even without the command, add this one-line `.git/hooks/post-commit` yourself (thirdeye never installs hooks): `rm -f "$(git rev-parse --git-path thirdeye-notes.json)" "$(git rev-parse --git-path thirdeye-review.md)"`.
 
 ```json
 {
