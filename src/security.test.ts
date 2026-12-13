@@ -67,7 +67,7 @@ test('flags access-control, crypto, config and auth problems', () => {
     ['window.location.href = params.get("next");'.replace('params.get', 'searchParams.get'), 'open-redirect'],
     ["frame.contentWindow.postMessage(data, '*');", 'postmessage-wildcard'],
     ['const key = process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY;', 'public-env-secret'],
-    ["crypto.createHash('md5').update(s)", 'weak-hash'],
+    ["crypto.createHash('md5').update(password)", 'weak-hash'],
     ['const resetToken = Math.random().toString(36);', 'insecure-random'],
     ["jwt.verify(t, k, { algorithms: ['none'] })", 'jwt-none'],
     ["app.use(cors({ origin: '*' }))", 'cors-wildcard'],
@@ -129,4 +129,23 @@ test('masks secret values but keeps names readable', () => {
   const env = scanSecurity(added('.env.local', ['NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiJ9.service'], 'added'), null);
   assert.ok(env.length >= 2);
   for (const f of env) assert.ok(!f.snippet.includes('IUzI1NiJ9'), `${f.rule} masks: ${f.snippet}`);
+});
+
+test('JSON-LD script with JSON.stringify is not flagged; other raw HTML still is', () => {
+  const ld = '<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />';
+  assert.deepEqual(rules('a.tsx', [`export const A = () => ${ld};`]), []);
+  // Look-alikes that must still be flagged.
+  const div = '<div dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />';
+  assert.deepEqual(rules('a.tsx', [`export const A = () => ${div};`]), ['dangerously-set-inner-html']);
+  const plain = '<script type="text/javascript" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />';
+  assert.deepEqual(rules('a.tsx', [`export const A = () => ${plain};`]), ['dangerously-set-inner-html']);
+  const raw = '<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: userHtml }} />';
+  assert.deepEqual(rules('a.tsx', [`export const A = () => ${raw};`]), ['dangerously-set-inner-html']);
+});
+
+test('MD5 or SHA-1 is flagged only next to something sensitive, not as a fingerprint', () => {
+  assert.deepEqual(rules('a.ts', ["const h = createHash('sha1').update(password).digest('hex');"]), ['weak-hash']);
+  assert.deepEqual(rules('a.ts', ["const sig = crypto.createHash('md5').update(token).digest('hex');"]), ['weak-hash']);
+  assert.deepEqual(rules('a.ts', ["const hashText = (text: string) => createHash('sha1').update(text).digest('hex');"]), []);
+  assert.deepEqual(rules('a.ts', ["const etag = createHash('md5').update(body).digest('hex');"]), []);
 });

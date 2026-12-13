@@ -155,7 +155,12 @@ const RULES: LineRule[] = [
     owasp: A02,
     severity: 'low',
     advice: 'Use SHA-256 or better; for passwords use bcrypt, scrypt or argon2.',
-    test: code((l) => /createHash\s*\(\s*["'](md5|sha1)["']|hashlib\.(md5|sha1)\s*\(/i.test(l)),
+    // Only where the line is about something sensitive: MD5 or SHA-1 as a fingerprint, cache key or etag is fine.
+    test: code(
+      (l) =>
+        /createHash\s*\(\s*["'](md5|sha1)["']|hashlib\.(md5|sha1)\s*\(/i.test(l) &&
+        /passw|passwd|secret|token|credential|\bauth|signature|\bsalt/i.test(l),
+    ),
   },
   {
     rule: 'insecure-random',
@@ -267,7 +272,14 @@ function clip(s: string): string {
 /** dangerouslySetInnerHTML whose __html is not a constant or a sanitiser call. */
 function unsafeInnerHtml(program: AstNode): { line: number; endLine: number }[] {
   const out: { line: number; endLine: number }[] = [];
+  const jsonLd = new WeakSet<AstNode>();
   const walk = (n: AstNode) => {
+    // <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />: the usual way to add structured data.
+    if (n.type === 'JSXOpeningElement' && n.name?.name === 'script') {
+      const attrs = (n.attributes ?? []) as AstNode[];
+      const isLd = attrs.some((a) => a.name?.name === 'type' && a.value?.value === 'application/ld+json');
+      if (isLd) for (const a of attrs) jsonLd.add(a);
+    }
     if (n.type === 'JSXAttribute' && n.name?.name === 'dangerouslySetInnerHTML') {
       const obj = n.value?.expression;
       const html = obj?.type === 'ObjectExpression'
@@ -277,7 +289,8 @@ function unsafeInnerHtml(program: AstNode): { line: number; endLine: number }[] 
         html?.type === 'StringLiteral' ||
         (html?.type === 'TemplateLiteral' && html.expressions.length === 0) ||
         (html?.type === 'CallExpression' && /sanitiz|purify|escape/i.test(calleeName(html.callee) ?? '')) ||
-        (html?.type === 'CallExpression' && /purify/i.test(html.callee?.object?.name ?? ''));
+        (html?.type === 'CallExpression' && /purify/i.test(html.callee?.object?.name ?? '')) ||
+        (jsonLd.has(n) && html?.type === 'CallExpression' && html.callee?.object?.name === 'JSON' && html.callee?.property?.name === 'stringify');
       if (!safe) out.push({ line: n.loc.start.line, endLine: n.loc.end.line });
     }
     for (const c of children(n)) walk(c);
