@@ -2729,3 +2729,31 @@ button.agent-row {
     bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* neutral cards: colour means severity, not which card it is (design review T5) */
+.sec-summary,
+.sec-panel,
+.risk-summary,
+.risk-panel,
+.notes-summary,
+.chk-summary,
+.bd-summary {
+  border-color: var(--border);
+}
+.sec-summary .fe-summary-head,
+.risk-summary .fe-summary-head,
+.chk-summary .fe-summary-head,
+.bd-summary .fe-summary-head,
+.notes-summary .since-head {
+  background: var(--bg-soft);
+}
+/* the AI's per-component line and a comment keep their own box, without a coloured stripe */
+.ui-meaning {
+  padding: 2px 0;
+  border-left: 0;
+  background: none;
+  border-radius: 0;
+}
+.comment {
+  border-left: 1px solid var(--border);
+}
