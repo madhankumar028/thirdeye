@@ -2757,3 +2757,15 @@ button.agent-row {
 .comment {
   border-left: 1px solid var(--border);
 }
+
+/* primary phone controls get a 44px hit area, also in a narrow window (design review T7) */
+@media (pointer: coarse), (max-width: 767px) {
+  .sec-comment,
+  .chk-comment {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .file-item {
+    min-height: 44px;
+  }
+}
