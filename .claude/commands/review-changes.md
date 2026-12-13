@@ -43,6 +43,8 @@ file first, and complains about a missing one, which is fine).
 
    Rules for the notes:
    - **One entry for every changed file**, including new files. A missing entry is shown to the reviewer as "no note".
+   - **Only files that are changed right now.** The file replaces the old one completely: never keep entries for files
+     from an earlier change. thirdeye hides notes that are mostly about files outside the current change.
    - Write for someone who is not an expert in this part of the code: everyday words, no jargon, no code in the
      sentences, no markdown or HTML. Say what it does for the user or the developer, not how it is built.
    - Be honest. Say "not tested" when you did not run it. Never claim tests pass unless you ran them in this session.

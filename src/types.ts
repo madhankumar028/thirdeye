@@ -332,6 +332,8 @@ export interface FileNote {
 
 export type NotesResponse =
   | { status: 'none' }
+  /** The notes file is about a different change: most of its entries name files that are not in this diff. */
+  | { status: 'outdated'; writtenAt: string; entries: number; covered: number }
   | { status: 'invalid'; error: string }
   | {
       status: 'ready';

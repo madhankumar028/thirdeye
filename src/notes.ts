@@ -99,6 +99,11 @@ export function reconcileNotes(parsed: Parsed, diffPaths: string[], mtimeOf: (pa
     const m = mtimeOf(path);
     files[path] = { ...note, stale: m !== null && m > written + STALE_GRACE_MS };
   }
+  // Mostly about other files: written for an earlier change, so its summary and notes do not describe this one.
+  const covered = Object.keys(files).length;
+  if (unknownPaths.length > covered) {
+    return { status: 'outdated', writtenAt: parsed.writtenAt, entries: covered + unknownPaths.length, covered };
+  }
   return { ...parsed, files, unknownPaths: unknownPaths.sort() };
 }
 

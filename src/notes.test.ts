@@ -103,3 +103,21 @@ test('keeps per-component notes with sensible names and clipped text, and drops 
   assert.equal(r.files['b.tsx']!.components, undefined);
   assert.equal(r.files['c.tsx']!.components, undefined);
 });
+
+test('notes mostly about other files are reported as outdated, not shown as this change', () => {
+  const files: Record<string, { what: string }> = {};
+  for (let i = 0; i < 8; i++) files[`old${i}.ts`] = { what: 'from an earlier change' };
+  files['a.ts'] = { what: 'A' };
+  files['b.ts'] = { what: 'B' };
+  const r = reconcileNotes(parseNotes(text({ ...base, summary: 'An older summary', files })), ['a.ts', 'b.ts', 'c.ts'], () => null);
+  assert.deepEqual(r, { status: 'outdated', writtenAt: base.writtenAt, entries: 10, covered: 2 });
+});
+
+test('notes that fit the change are kept, even with a few extra entries', () => {
+  const files = { 'a.ts': { what: 'A' }, 'b.ts': { what: 'B' }, 'c.ts': { what: 'C' }, 'gone.ts': { what: 'G' } };
+  const r = reconcileNotes(parseNotes(text({ ...base, files })), ['a.ts', 'b.ts', 'c.ts'], () => null);
+  assert.equal(r.status, 'ready');
+  // Exactly half outside is still treated as this change's notes only when covered outnumber the rest.
+  const half = reconcileNotes(parseNotes(text({ ...base, files: { 'a.ts': { what: 'A' }, 'x.ts': { what: 'X' } } })), ['a.ts'], () => null);
+  assert.equal(half.status, 'ready');
+});

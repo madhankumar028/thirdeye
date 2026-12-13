@@ -107,6 +107,19 @@ export function NotesSummary({ notes, files }: SummaryProps) {
       </div>
     );
   }
+  if (notes.status === 'outdated') {
+    return (
+      <section className="fe-summary notes-summary">
+        <div className="fe-summary-head since-head">
+          <strong>The AI's notes are for an earlier change</strong>
+        </div>
+        <p className="notes-text">
+          {notes.entries - notes.covered} of the {notes.entries} notes name files that are not in this change, so thirdeye is not
+          showing them. In Claude Code, run <code>/review-changes</code> to write notes for what changed now.
+        </p>
+      </section>
+    );
+  }
   const covered = files.filter((f) => notes.files[f.path]).length;
   const stale = files.filter((f) => notes.files[f.path]?.stale).length;
   const missing = files.filter((f) => !notes.files[f.path]);
