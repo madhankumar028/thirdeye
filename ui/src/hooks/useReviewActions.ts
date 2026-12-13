@@ -53,9 +53,12 @@ export function useReviewActions({ diff, comments, allComments, setComments, rev
     if (!diff) return;
     try {
       await postReview(withReview(buildAgentPrompt(diff, comments), review, testNote));
-      await markReviewed('Sent to your agent. In Claude Code, run /thirdeye-review and it will read your comments. Refresh afterwards to see what changed.');
+      const n = comments.length;
+      await markReviewed(
+        `Saved ${n} comment${n === 1 ? '' : 's'} to .git/thirdeye-review.md. The agent has not seen them yet: in Claude Code, in this repository, run /thirdeye-review. Refresh afterwards to see what changed.`,
+      );
     } catch (e) {
-      setNotice(`Could not send to your agent: ${messageOf(e)}`);
+      setNotice(`Could not save your comments for the agent: ${messageOf(e)}`);
     }
   };
 
