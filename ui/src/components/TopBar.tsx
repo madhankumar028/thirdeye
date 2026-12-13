@@ -58,6 +58,9 @@ function RefreshButton({ loading, onRefresh }: { loading: boolean; onRefresh: ()
   );
 }
 
+/** Why the review buttons are greyed out: hover text does not exist on touch screens, so it is also shown inline. */
+const NEEDS_COMMENT = 'Add a comment on a line first: tap a line number';
+
 /** The bar across the top: repository, diff totals, view and refresh, and the review actions. */
 export function TopBar(p: Props) {
   // Sticky file headers sit below this bar, whose height changes as it wraps.
@@ -98,18 +101,35 @@ export function TopBar(p: Props) {
             </button>
             <ViewToggle view={p.view} onView={p.onView} />
             <RefreshButton loading={p.loading} onRefresh={p.onRefresh} />
+            {!p.commentCount && files > 0 && (
+              <span id="send-hint" className="topbar-hint">
+                Add a comment to send
+              </span>
+            )}
             {diff && !diff.pr && (
               <button
                 type="button"
                 className="btn"
                 disabled={!p.commentCount}
-                title="Write your comments to .git/thirdeye-review.md for the AI agent in this repository (Claude Code: /review-changes)"
+                aria-describedby={p.commentCount ? undefined : 'send-hint'}
+                title={
+                  p.commentCount
+                    ? 'Write your comments to .git/thirdeye-review.md for the AI agent in this repository (Claude Code: /review-changes)'
+                    : NEEDS_COMMENT
+                }
                 onClick={p.onSend}
               >
                 Send to agent
               </button>
             )}
-            <button type="button" className="btn" disabled={!p.commentCount} onClick={p.onExport}>
+            <button
+              type="button"
+              className="btn"
+              disabled={!p.commentCount}
+              aria-describedby={p.commentCount ? undefined : 'send-hint'}
+              title={p.commentCount ? undefined : NEEDS_COMMENT}
+              onClick={p.onExport}
+            >
               Export<span className="label-long"> prompt</span>
               {p.commentCount ? ` (${p.commentCount})` : ''}
             </button>

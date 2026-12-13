@@ -2698,3 +2698,10 @@ button.agent-row {
   border-left: 2px solid var(--border);
   list-style: none;
 }
+
+/* why Send to agent / Export are disabled (design review T3) */
+.topbar-hint {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
